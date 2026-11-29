@@ -11,6 +11,7 @@
         "build": "vite build",
         "preview": "vite preview --port 3000",
         "start": "electron ./electron/main.cjs",
+        "electron:install": "node node_modules/electron/install.js",
         "lint": "tsc --noEmit",
         "test": "tsx --test src/utils/*.test.ts",
         "verify": "npm run lint && npm test && npm run build",
@@ -96,8 +97,5 @@
         "tailwindcss": "^4.3.3",
         "tsx": "^4.21.0",
         "typescript": "^7.0.2"
-    },
-    "allowScripts": {
-        "electron@35.7.5": true
     }
 }
