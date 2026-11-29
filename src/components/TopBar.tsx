@@ -1,0 +1,321 @@
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  BookOpen,
+  Columns2,
+  FileSearch,
+  Home,
+  Maximize2,
+  Minimize2,
+  Moon,
+  PanelLeft,
+  PanelRight,
+  PenLine,
+  Pin,
+  Search,
+  Sun,
+} from 'lucide-react';
+import type { NoteDocument, ThemeMode, ViewMode } from '../types/notis';
+
+interface TopBarProps {
+  activeNote: NoteDocument | null;
+  isHomeView: boolean;
+  vaultName: string;
+  viewMode: ViewMode;
+  leftSidebarOpen: boolean;
+  rightSidebarOpen: boolean;
+  focusMode: boolean;
+  inNoteSearchOpen: boolean;
+  theme: ThemeMode;
+  saveState: 'saved' | 'saving' | 'dirty';
+  isMacElectron: boolean;
+  onOpenHome: () => void;
+  onChangeViewMode: (mode: ViewMode) => void;
+  onToggleLeftSidebar: () => void;
+  onToggleRightSidebar: () => void;
+  onToggleFocusMode: () => void;
+  onToggleInNoteSearch: () => void;
+  onToggleTheme: () => void;
+  onTogglePin: () => void;
+  onRenameActiveNote: (newTitle: string) => Promise<void>;
+  onOpenCommandPalette: () => void;
+}
+
+export const TopBar: React.FC<TopBarProps> = ({
+  activeNote,
+  isHomeView,
+  vaultName,
+  viewMode,
+  leftSidebarOpen,
+  rightSidebarOpen,
+  focusMode,
+  inNoteSearchOpen,
+  theme,
+  saveState,
+  isMacElectron,
+  onOpenHome,
+  onChangeViewMode,
+  onToggleLeftSidebar,
+  onToggleRightSidebar,
+  onToggleFocusMode,
+  onToggleInNoteSearch,
+  onToggleTheme,
+  onTogglePin,
+  onRenameActiveNote,
+  onOpenCommandPalette,
+}) => {
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [draftTitle, setDraftTitle] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editingTitle) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }
+  }, [editingTitle]);
+
+  const startRename = () => {
+    if (!activeNote) return;
+    setDraftTitle(activeNote.title);
+    setEditingTitle(true);
+  };
+
+  const commitRename = async () => {
+    setEditingTitle(false);
+    const trimmed = draftTitle.trim();
+    if (!activeNote || !trimmed || trimmed === activeNote.title) return;
+    await onRenameActiveNote(trimmed);
+  };
+
+  const folderBreadcrumb = activeNote
+    ? activeNote.path.includes('/')
+      ? activeNote.path.slice(0, activeNote.path.lastIndexOf('/'))
+      : vaultName
+    : vaultName;
+
+  return (
+    <header
+      className={`app-drag-region flex h-12 shrink-0 items-center justify-between gap-4 border-b border-[#E6E3DC] bg-[#FAF9F6] px-3 transition-colors dark:border-[#262932] dark:bg-[#121316] ${
+        isMacElectron && !leftSidebarOpen ? 'pl-20' : ''
+      }`}
+    >
+      {/* Left: Modular Left Sidebar Toggle + Document Breadcrumb */}
+      <div className="app-no-drag flex min-w-0 flex-1 items-center gap-2">
+        <button
+          type="button"
+          onClick={onToggleLeftSidebar}
+          aria-label={leftSidebarOpen ? 'Sol paneli gizle' : 'Sol paneli göster'}
+          aria-pressed={leftSidebarOpen}
+          title="Sol paneli aç / kapat (Ctrl+\)"
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+            leftSidebarOpen
+              ? 'bg-[#ECE9E2] text-[#1A1918] dark:bg-[#21242C] dark:text-[#ECEAE4]'
+              : 'text-[#5C5852] hover:bg-[#ECE9E2]/70 hover:text-[#1A1918] dark:text-[#A39F96] dark:hover:bg-[#1E2128] dark:hover:text-[#ECEAE4]'
+          }`}
+        >
+          <PanelLeft className="h-4 w-4" />
+        </button>
+
+        {!leftSidebarOpen && (
+          <button
+            type="button"
+            onClick={onOpenHome}
+            aria-label="Ana ekrana dön"
+            className="flex items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-1 text-sm font-bold tracking-tight text-[#1A1918] transition-colors hover:bg-[#ECE9E2] dark:text-[#F6F4EF] dark:hover:bg-[#1E2128]"
+          >
+            <Home className="h-3.5 w-3.5 text-[#5C5852] dark:text-[#A39F96]" />
+            <span>Notis</span>
+          </button>
+        )}
+
+        <div className="flex min-w-0 items-center gap-1.5 text-sm">
+          {isHomeView ? (
+            <span className="truncate text-sm font-semibold text-[#1A1918] dark:text-[#F6F4EF]">
+              Ana Ekran
+            </span>
+          ) : (
+            <>
+              <span className="hidden truncate text-xs text-[#8A857D] sm:inline dark:text-[#7D7A73]">
+                {folderBreadcrumb}
+              </span>
+              {activeNote && (
+                <>
+                  <span
+                    className="hidden text-xs text-[#C4BFB5] sm:inline dark:text-[#3A3E4B]"
+                    aria-hidden="true"
+                  >
+                    /
+                  </span>
+                  {editingTitle ? (
+                    <input
+                      ref={inputRef}
+                      type="text"
+                      value={draftTitle}
+                      aria-label="Not adını düzenle"
+                      onChange={(e) => setDraftTitle(e.target.value)}
+                      onBlur={() => void commitRename()}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void commitRename();
+                        if (e.key === 'Escape') setEditingTitle(false);
+                      }}
+                      className="h-7 w-52 rounded border border-[#1D4ED8] bg-white px-2 text-sm font-medium text-[#1A1918] outline-none dark:border-[#60A5FA] dark:bg-[#181A1F] dark:text-[#ECEAE4]"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={startRename}
+                      title="Yeniden adlandırmak için tıklayın"
+                      className="truncate rounded px-1.5 py-0.5 text-sm font-semibold text-[#1A1918] transition-colors hover:bg-[#ECE9E2] dark:text-[#ECEAE4] dark:hover:bg-[#1E2128]"
+                    >
+                      {activeNote.title}
+                      <span className="font-code ml-0.5 text-xs font-normal text-[#8A857D] dark:text-[#7D7A73]">
+                        .md
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={onTogglePin}
+                    aria-label={activeNote.pinned ? 'Not sabitlemesini kaldır' : 'Notu sabitle'}
+                    aria-pressed={activeNote.pinned}
+                    title={activeNote.pinned ? 'Sabitlemeyi kaldır' : 'Üste sabitle'}
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors ${
+                      activeNote.pinned
+                        ? 'text-[#1D4ED8] dark:text-[#60A5FA]'
+                        : 'text-[#8A857D] hover:bg-[#ECE9E2] hover:text-[#1A1918] dark:text-[#7D7A73] dark:hover:bg-[#1E2128] dark:hover:text-[#ECEAE4]'
+                    }`}
+                  >
+                    <Pin className="h-3.5 w-3.5" />
+                  </button>
+
+                  {saveState === 'saving' && (
+                    <span className="hidden shrink-0 whitespace-nowrap text-xs text-[#8A857D] md:inline dark:text-[#7D7A73]">
+                      Kaydediliyor…
+                    </span>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Center: Write / Split / Read Mode Switcher (shown when editing/reading a note) */}
+      {!isHomeView && (
+        <div
+          role="tablist"
+          aria-label="Görünüm modu"
+          className="app-no-drag flex shrink-0 items-center gap-0.5 rounded-lg border border-[#E6E3DC] bg-[#F3F1EC] p-0.5 dark:border-[#262932] dark:bg-[#181A1F]"
+        >
+          {(
+            [
+              { id: 'write', label: 'Yazma', icon: PenLine, shortcut: 'Ctrl+1' },
+              { id: 'split', label: 'Bölünmüş', icon: Columns2, shortcut: 'Ctrl+2' },
+              { id: 'read', label: 'Okuyucu', icon: BookOpen, shortcut: 'Ctrl+3' },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = viewMode === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onChangeViewMode(item.id)}
+                title={`${item.label} modu (${item.shortcut})`}
+                className={`flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+                  active
+                    ? 'bg-white text-[#1A1918] shadow-xs dark:bg-[#262932] dark:text-[#F6F4EF]'
+                    : 'text-[#5C5852] hover:text-[#1A1918] dark:text-[#A39F96] dark:hover:text-[#ECEAE4]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Right: In-Note Search, Command Palette, Focus Mode, Theme, Inspector Toggle */}
+      <div className="app-no-drag flex flex-1 items-center justify-end gap-1">
+        {!isHomeView && activeNote && (
+          <button
+            type="button"
+            onClick={onToggleInNoteSearch}
+            aria-label="Not içinde ara"
+            aria-pressed={inNoteSearchOpen}
+            title="Not içinde ara (Ctrl+F)"
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+              inNoteSearchOpen
+                ? 'bg-[#ECE9E2] text-[#1D4ED8] dark:bg-[#21242C] dark:text-[#60A5FA]'
+                : 'text-[#5C5852] hover:bg-[#ECE9E2] hover:text-[#1A1918] dark:text-[#A39F96] dark:hover:bg-[#1E2128] dark:hover:text-[#ECEAE4]'
+            }`}
+          >
+            <FileSearch className="h-4 w-4" />
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={onOpenCommandPalette}
+          aria-label="Hızlı arama ve komut paleti"
+          title="Hızlı arama ve komutlar (Ctrl+K)"
+          className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs text-[#5C5852] transition-colors hover:bg-[#ECE9E2] hover:text-[#1A1918] focus-visible:outline-2 focus-visible:outline-[#1D4ED8] dark:text-[#A39F96] dark:hover:bg-[#1E2128] dark:hover:text-[#ECEAE4]"
+        >
+          <Search className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden lg:inline">Komutlar</span>
+          <kbd className="font-code hidden text-[11px] text-[#8A857D] lg:inline dark:text-[#6E6B64]">
+            ⌘K
+          </kbd>
+        </button>
+
+        {!isHomeView && (
+          <button
+            type="button"
+            onClick={onToggleFocusMode}
+            aria-label={focusMode ? 'Odak modundan çık' : 'Odak moduna geç'}
+            aria-pressed={focusMode}
+            title="Odak modu (Ctrl+Shift+F)"
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+              focusMode
+                ? 'bg-[#1D4ED8] text-white dark:bg-[#2563EB]'
+                : 'text-[#5C5852] hover:bg-[#ECE9E2] hover:text-[#1A1918] dark:text-[#A39F96] dark:hover:bg-[#1E2128] dark:hover:text-[#ECEAE4]'
+            }`}
+          >
+            {focusMode ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          aria-label={theme === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç'}
+          title={theme === 'dark' ? 'Açık tema' : 'Koyu tema'}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#5C5852] transition-colors hover:bg-[#ECE9E2] hover:text-[#1A1918] focus-visible:outline-2 focus-visible:outline-[#1D4ED8] dark:text-[#A39F96] dark:hover:bg-[#1E2128] dark:hover:text-[#ECEAE4]"
+        >
+          {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        </button>
+
+        {!isHomeView && (
+          <button
+            type="button"
+            onClick={onToggleRightSidebar}
+            aria-label={rightSidebarOpen ? 'Sağ bilgi panelini gizle' : 'Sağ bilgi panelini göster'}
+            aria-pressed={rightSidebarOpen}
+            title="İçindekiler ve belge bilgisi (Ctrl+I)"
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-[#1D4ED8] ${
+              rightSidebarOpen
+                ? 'bg-[#ECE9E2] text-[#1A1918] dark:bg-[#21242C] dark:text-[#ECEAE4]'
+                : 'text-[#5C5852] hover:bg-[#ECE9E2]/70 hover:text-[#1A1918] dark:text-[#A39F96] dark:hover:bg-[#1E2128] dark:hover:text-[#ECEAE4]'
+            }`}
+          >
+            <PanelRight className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+    </header>
+  );
+};

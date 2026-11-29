@@ -3,87 +3,141 @@
 
 @layer base {
   :root {
-    --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
 
   html,
   body,
   #root {
     height: 100%;
+    overflow: hidden;
     font-family: var(--font-sans);
-  }
-
-  code,
-  pre,
-  .font-mono {
-    font-family: var(--font-mono);
   }
 }
 
-/* Custom subtle scrollbars */
-::-webkit-scrollbar {
+.font-ui {
+  font-family: var(--font-sans);
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.font-code {
+  font-family: var(--font-mono);
+}
+
+/* Electron macOS traffic-light draggable window regions */
+.app-drag-region {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Subtle desktop scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(138, 133, 125, 0.35) transparent;
+}
+
+*::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
 
-::-webkit-scrollbar-track {
+*::-webkit-scrollbar-track {
   background: transparent;
 }
 
-::-webkit-scrollbar-thumb {
-  background: rgba(120, 120, 134, 0.28);
-  border-radius: 9999px;
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(138, 133, 125, 0.3);
+  border-radius: 999px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(120, 120, 134, 0.45);
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(138, 133, 125, 0.55);
 }
 
-/* Rendered Markdown prose styles */
+/* Editorial Markdown Reader Prose */
 .notis-prose {
-  font-size: 0.96875rem;
-  line-height: 1.72;
-  color: inherit;
-  max-width: 72ch;
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.78;
+  color: #1a1918;
+  overflow-wrap: break-word;
+}
+
+.dark .notis-prose {
+  color: #eceae4;
+  letter-spacing: 0.008em;
+}
+
+.notis-prose > *:first-child {
+  margin-top: 0;
+}
+
+.notis-prose h1,
+.notis-prose h2,
+.notis-prose h3,
+.notis-prose h4,
+.notis-prose h5,
+.notis-prose h6 {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.28;
+  text-wrap: balance;
+  color: #141312;
+  scroll-margin-top: 1.5rem;
+}
+
+.dark .notis-prose h1,
+.dark .notis-prose h2,
+.dark .notis-prose h3,
+.dark .notis-prose h4,
+.dark .notis-prose h5,
+.dark .notis-prose h6 {
+  color: #f6f4ef;
 }
 
 .notis-prose h1 {
-  font-size: 1.875rem;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.25;
+  font-size: 2rem;
   margin-top: 0.25rem;
-  margin-bottom: 1rem;
-  text-wrap: balance;
+  margin-bottom: 1.25rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid #e6e3dc;
+}
+
+.dark .notis-prose h1 {
+  border-bottom-color: #262932;
 }
 
 .notis-prose h2 {
-  font-size: 1.375rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.35;
-  margin-top: 1.75rem;
+  font-size: 1.4rem;
+  margin-top: 2.15rem;
   margin-bottom: 0.75rem;
-  padding-bottom: 0.35rem;
-  border-bottom: 1px solid rgba(128, 128, 142, 0.18);
 }
 
 .notis-prose h3 {
-  font-size: 1.125rem;
-  font-weight: 600;
-  margin-top: 1.35rem;
+  font-size: 1.15rem;
+  margin-top: 1.6rem;
   margin-bottom: 0.5rem;
 }
 
 .notis-prose p {
-  margin-bottom: 1rem;
+  margin-top: 0;
+  margin-bottom: 1.1rem;
 }
 
 .notis-prose ul,
 .notis-prose ol {
-  padding-left: 1.4rem;
-  margin-bottom: 1rem;
+  margin-top: 0.25rem;
+  margin-bottom: 1.15rem;
+  padding-left: 1.45rem;
 }
 
 .notis-prose ul {
@@ -95,125 +149,270 @@
 }
 
 .notis-prose li {
-  margin-bottom: 0.35rem;
+  margin-bottom: 0.38rem;
 }
 
-.notis-prose li.task-list-item {
+.notis-prose li:has(> .notis-task-checkbox) {
   list-style-type: none;
-  margin-left: -1.35rem;
-  display: flex;
-  align-items: flex-start;
-  gap: 0.55rem;
+  margin-left: -1.45rem;
+  padding-left: 1.6rem;
+  position: relative;
 }
 
-.notis-prose li.task-list-item input[type="checkbox"] {
-  margin-top: 0.32rem;
-  width: 0.95rem;
-  height: 0.95rem;
-  accent-color: #6366f1;
+.notis-prose .notis-task-checkbox {
+  appearance: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  position: absolute;
+  left: 0;
+  top: 0.38rem;
+  margin: 0;
+  border-radius: 4px;
+  border: 1.5px solid #b5afa4;
+  background-color: transparent;
   cursor: pointer;
-  flex-shrink: 0;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.dark .notis-prose .notis-task-checkbox {
+  border-color: #4b505f;
+}
+
+.notis-prose .notis-task-checkbox:checked {
+  background-color: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.dark .notis-prose .notis-task-checkbox:checked {
+  background-color: #3b82f6;
+  border-color: #3b82f6;
+}
+
+.notis-prose .notis-task-checkbox:checked::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 5px;
+  height: 9px;
+  border: solid #ffffff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
 }
 
 .notis-prose blockquote {
-  margin: 1rem 0;
-  padding: 0.85rem 1.1rem;
-  border-radius: 0.5rem;
-  border: 1px solid rgba(128, 128, 142, 0.22);
-  background: rgba(128, 128, 142, 0.06);
+  margin: 1.4rem 0;
+  padding: 0.95rem 1.25rem;
+  border-radius: 8px;
+  border: 1px solid #e6e3dc;
+  background-color: #f3f1ec;
+  color: #43403b;
   font-style: italic;
+}
+
+.dark .notis-prose blockquote {
+  border-color: #262932;
+  background-color: #181a1f;
+  color: #c7c3ba;
 }
 
 .notis-prose blockquote p:last-child {
   margin-bottom: 0;
 }
 
+.notis-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 0.14rem 0.38rem;
+  border-radius: 5px;
+  background-color: #efede8;
+  color: #1e293b;
+}
+
+.dark .notis-prose code {
+  background-color: #21242c;
+  color: #e2e8f0;
+}
+
 .notis-prose pre {
-  margin: 1rem 0;
-  padding: 0.9rem 1.1rem;
-  border-radius: 0.5rem;
-  border: 1px solid rgba(128, 128, 142, 0.22);
-  background: rgba(15, 16, 20, 0.06);
+  margin: 1.35rem 0;
+  padding: 1rem 1.15rem;
+  border-radius: 8px;
+  border: 1px solid #e6e3dc;
+  background-color: #f5f3ee;
   overflow-x: auto;
-  font-size: 0.85rem;
   line-height: 1.6;
 }
 
 .dark .notis-prose pre {
-  background: rgba(8, 9, 12, 0.55);
-}
-
-.notis-prose code {
-  font-size: 0.85em;
-  padding: 0.14rem 0.35rem;
-  border-radius: 0.3rem;
-  background: rgba(128, 128, 142, 0.14);
+  border-color: #262932;
+  background-color: #181a1f;
 }
 
 .notis-prose pre code {
   padding: 0;
   background: transparent;
+  font-size: 0.85rem;
+  color: #1e293b;
+}
+
+.dark .notis-prose pre code {
+  color: #e4e2dc;
 }
 
 .notis-prose table {
   width: 100%;
   border-collapse: collapse;
-  margin: 1rem 0;
-  font-size: 0.875rem;
+  margin: 1.4rem 0;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .notis-prose th,
 .notis-prose td {
-  border: 1px solid rgba(128, 128, 142, 0.22);
-  padding: 0.5rem 0.75rem;
   text-align: left;
+  padding: 0.6rem 0.8rem;
+  border-bottom: 1px solid #e6e3dc;
+}
+
+.dark .notis-prose th,
+.dark .notis-prose td {
+  border-bottom-color: #262932;
 }
 
 .notis-prose th {
   font-weight: 600;
-  background: rgba(128, 128, 142, 0.08);
+  color: #5c5852;
+  background-color: #f5f3ee;
+}
+
+.dark .notis-prose th {
+  color: #a39f96;
+  background-color: #181a1f;
 }
 
 .notis-prose hr {
-  border: 0;
-  border-top: 1px solid rgba(128, 128, 142, 0.22);
-  margin: 1.5rem 0;
+  border: none;
+  border-top: 1px solid #e6e3dc;
+  margin: 2rem 0;
+}
+
+.dark .notis-prose hr {
+  border-top-color: #262932;
 }
 
 .notis-prose a {
-  color: #5b5bd6;
+  color: #1d4ed8;
   text-decoration: underline;
   text-underline-offset: 3px;
+  text-decoration-color: rgba(29, 78, 216, 0.35);
 }
 
 .dark .notis-prose a {
-  color: #8b8df8;
+  color: #60a5fa;
+  text-decoration-color: rgba(96, 165, 250, 0.4);
 }
 
 .notis-prose .notis-wikilink {
   display: inline;
-  color: #4f46e5;
-  font-weight: 500;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: #1d4ed8;
   text-decoration: underline;
   text-decoration-style: dotted;
-  text-underline-offset: 3px;
+  text-underline-offset: 4px;
   cursor: pointer;
-  background: transparent;
-  border: none;
-  padding: 0;
-  font-family: inherit;
-  font-size: inherit;
 }
 
 .dark .notis-prose .notis-wikilink {
-  color: #9395fb;
+  color: #60a5fa;
 }
 
-.notis-prose .notis-tag {
-  color: #0284c7;
+.notis-prose .notis-wikilink:hover {
+  text-decoration-style: solid;
+}
+
+.notis-prose .notis-inline-tag {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: none;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
   font-weight: 500;
+  color: #1d4ed8;
+  cursor: pointer;
 }
 
-.dark .notis-prose .notis-tag {
-  color: #7dd3fc;
+.dark .notis-prose .notis-inline-tag {
+  color: #60a5fa;
+}
+
+.notis-prose .notis-inline-tag:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.notis-prose .notis-highlight {
+  background-color: rgba(250, 204, 21, 0.34);
+  color: inherit;
+  padding: 0.05rem 0.22rem;
+  border-radius: 3px;
+}
+
+.dark .notis-prose .notis-highlight {
+  background-color: rgba(250, 204, 21, 0.24);
+}
+
+.notis-prose .notis-search-hit {
+  background-color: rgba(245, 158, 11, 0.32);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.notis-prose .notis-search-hit-active {
+  background-color: #f59e0b;
+  color: #141312;
+  outline: 2px solid rgba(245, 158, 11, 0.45);
+}
+
+.notis-prose .notis-figure {
+  margin: 1.5rem 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.notis-prose .notis-figure img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 480px;
+  height: auto;
+  object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid #e6e3dc;
+  background-color: #f3f1ec;
+}
+
+.dark .notis-prose .notis-figure img {
+  border-color: #262932;
+  background-color: #181a1f;
+}
+
+.notis-prose .notis-figure figcaption {
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  color: #8a857d;
+}
+
+.dark .notis-prose .notis-figure figcaption {
+  color: #7d7a73;
 }

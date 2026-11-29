@@ -1,101 +1,57 @@
 {
-    "name": "notis",
-    "private": true,
-    "version": "1.0.0",
-    "type": "module",
-    "main": "electron/main.cjs",
-    "description": "Hesapsız ve çevrimdışı çalışan lokal Markdown notlar ve zihin haritası uygulaması",
-    "scripts": {
-        "dev": "vite --port 3000",
-        "dev:electron": "concurrently -n \"VITE,ELECTRON\" --prefix-colors \"cyan,magenta\" \"vite --port 3000\" \"VITE_DEV_SERVER_URL=http://localhost:3000 electron ./electron/main.cjs\"",
-        "build": "vite build",
-        "preview": "vite preview --port 3000",
-        "start": "electron ./electron/main.cjs",
-        "electron:install": "node node_modules/electron/install.js",
-        "lint": "tsc --noEmit",
-        "test": "tsx --test src/utils/*.test.ts",
-        "verify": "npm run lint && npm test && npm run build",
-        "dist": "npm run build && electron-builder",
-        "dist:dir": "npm run build && electron-builder --dir",
-        "dist:win": "npm run build && electron-builder --win",
-        "dist:mac": "npm run build && electron-builder --mac",
-        "dist:linux": "npm run build && electron-builder --linux"
-    },
-    "build": {
-        "appId": "com.notis.app",
-        "productName": "Notis",
-        "asar": true,
-        "directories": {
-            "output": "release"
-        },
-        "files": [
-            "dist/**/*",
-            "electron/**/*",
-            "public/favicon.svg",
-            "package.json"
-        ],
-        "extraResources": [
-            {
-                "from": "vault",
-                "to": "vault",
-                "filter": [
-                    "**/*"
-                ]
-            }
-        ],
-        "mac": {
-            "category": "public.app-category.productivity",
-            "target": [
-                "dmg",
-                "zip"
-            ]
-        },
-        "win": {
-            "target": [
-                {
-                    "target": "nsis",
-                    "arch": [
-                        "x64"
-                    ]
-                }
-            ]
-        },
-        "nsis": {
-            "oneClick": false,
-            "allowToChangeInstallationDirectory": true,
-            "createDesktopShortcut": true
-        },
-        "linux": {
-            "category": "Office",
-            "target": [
-                "AppImage",
-                "deb"
-            ]
-        }
-    },
-    "dependencies": {
-        "@tailwindcss/vite": "^4.3.3",
-        "@vitejs/plugin-react": "^6.1.1",
-        "html2canvas": "^1.4.1",
-        "jspdf": "^4.2.1",
-        "lucide-react": "^0.546.0",
-        "marked": "^18.3.0",
-        "react": "^19.0.1",
-        "react-dom": "^19.0.1",
-        "vite": "^8.3.0"
-    },
-    "devDependencies": {
-        "@types/node": "^22.14.0",
-        "@types/react": "^19.3.0",
-        "@types/react-dom": "^19.3.0",
-        "autoprefixer": "^10.4.21",
-        "concurrently": "^9.0.0",
-        "cross-env": "^7.0.0",
-        "electron": "^35.7.5",
-        "electron-builder": "^26.18.0",
-        "esbuild": "^0.28.0",
-        "tailwindcss": "^4.3.3",
-        "tsx": "^4.21.0",
-        "typescript": "^7.0.2"
-    }
+  "name": "notis",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Tamamen yerel, hesap gerektirmeyen, tüm notları Markdown formatında cihazda saklayan modüler Electron not uygulaması.",
+  "author": "Notis",
+  "type": "module",
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "start": "NODE_ENV=production tsx server.ts",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "tsx --test src/utils/markdown.test.ts electron/vaultService.test.ts",
+    "electron:build": "node scripts/build-electron.mjs",
+    "electron:dev": "node scripts/build-electron.mjs --dev && ELECTRON_DEV=1 electron dist-electron/main.cjs",
+    "electron:start": "node scripts/build-electron.mjs && electron dist-electron/main.cjs",
+    "electron:pack": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --dir",
+    "electron:dist": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml",
+    "electron:dist:mac": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --mac",
+    "electron:dist:win": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --win",
+    "electron:dist:linux": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --linux",
+    "clean": "rm -rf dist dist-electron release server.js",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@google/genai": "^2.4.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/dompurify": "^3.0.5",
+    "@vitejs/plugin-react": "^6.1.1",
+    "dompurify": "^3.5.0",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "lucide-react": "^0.546.0",
+    "marked": "^18.3.0",
+    "motion": "^12.23.24",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "vite": "^8.3.0"
+  },
+  "devDependencies": {
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/plus-jakarta-sans": "^5.3.0",
+    "@fontsource/source-serif-4": "^5.3.1",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.4.21",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.25.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2"
+  }
 }

@@ -1,43 +1,12 @@
-# --- Dependencies ---
 node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-# --- Build outputs ---
 dist/
-dist-ssr/
-build/
+dist-electron/
 release/
-*.local
-
-# --- Environment & secrets ---
-.env
-.env.local
-.env.*.local
-
-# --- IDE / Editor ---
-.idea/
-.vscode/
-*.swp
-*.swo
-*~
-.DS_Store
-Thumbs.db
-
-# --- TypeScript ---
-*.tsbuildinfo
-
-# --- Electron ---
-electron-builder.json
-*.asar
-
-# --- Logs ---
-logs
-*.log
-npm-debug.log*
-
-# --- Misc ---
+local-vault/
 coverage/
-.turbo/
+.playwright-cli/
+.DS_Store
+*.log
+.env*
+!.env.example
+

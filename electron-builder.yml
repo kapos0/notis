@@ -1,0 +1,53 @@
+appId: com.notis.markdown
+productName: Notis
+copyright: Copyright © 2026 Notis
+asar: true
+compression: maximum
+directories:
+  buildResources: build
+  output: release
+files:
+  - dist-electron/**/*
+  - package.json
+  - "!node_modules/**/*"
+  - "!dist/**"
+  - "!server.ts"
+  - "!local-vault/**"
+  - "!src/**"
+  - "!electron/**"
+  - "!scripts/**"
+  - "!build/**"
+  - "!.playwright-cli/**"
+  - "!vite.config.ts"
+  - "!vite.electron.config.ts"
+  - "!tsconfig.json"
+  - "!metadata.json"
+  - "!.env*"
+extraMetadata:
+  main: dist-electron/main.cjs
+  description: Tamamen yerel, hesap gerektirmeyen Markdown not uygulaması.
+mac:
+  icon: build/icon.png
+  category: public.app-category.productivity
+  hardenedRuntime: true
+  target:
+    - dmg
+    - zip
+win:
+  icon: build/icon.png
+  target:
+    - nsis
+    - portable
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Notis
+linux:
+  icon: build/icon.png
+  category: Office
+  maintainer: Notis <notis@local.app>
+  target:
+    - AppImage
+    - deb
