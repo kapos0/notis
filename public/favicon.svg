@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#131416"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="url(#notis-bg)" stroke="#6366F1" stroke-opacity="0.35" stroke-width="6"/>
+  <path d="M156 364V148h46l110 144V148h44v216h-44L200 218v146h-44Z" fill="#ECECEE"/>
+  <circle cx="356" cy="148" r="24" fill="#818CF8"/>
+  <circle cx="156" cy="364" r="18" fill="#F59E0B"/>
+  <defs>
+    <linearGradient id="notis-bg" x1="48" y1="36" x2="464" y2="476" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1E2030"/>
+      <stop offset="1" stop-color="#131416"/>
+    </linearGradient>
+  </defs>
+</svg>

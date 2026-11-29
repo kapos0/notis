@@ -3,23 +3,82 @@
     "private": true,
     "version": "1.0.0",
     "type": "module",
-    "description": "Lokal Markdown notlar & zihin haritası — yalnızca Electron ile çalışır",
+    "main": "electron/main.cjs",
+    "description": "Hesapsız ve çevrimdışı çalışan lokal Markdown notlar ve zihin haritası uygulaması",
     "scripts": {
-        "dev": "concurrently -n \"VITE,ELECTRON\" --prefix-colors \"cyan,magenta\" \"vite\" \"VITE_DEV_SERVER_URL=http://localhost:5173 electron ./electron/main.cjs\"",
+        "dev": "vite --port 3000",
+        "dev:electron": "concurrently -n \"VITE,ELECTRON\" --prefix-colors \"cyan,magenta\" \"vite --port 3000\" \"VITE_DEV_SERVER_URL=http://localhost:3000 electron ./electron/main.cjs\"",
         "build": "vite build",
+        "preview": "vite preview --port 3000",
         "start": "electron ./electron/main.cjs",
-        "lint": "tsc --noEmit"
+        "lint": "tsc --noEmit",
+        "test": "tsx --test src/utils/*.test.ts",
+        "verify": "npm run lint && npm test && npm run build",
+        "dist": "npm run build && electron-builder",
+        "dist:dir": "npm run build && electron-builder --dir",
+        "dist:win": "npm run build && electron-builder --win",
+        "dist:mac": "npm run build && electron-builder --mac",
+        "dist:linux": "npm run build && electron-builder --linux"
+    },
+    "build": {
+        "appId": "com.notis.app",
+        "productName": "Notis",
+        "asar": true,
+        "directories": {
+            "output": "release"
+        },
+        "files": [
+            "dist/**/*",
+            "electron/**/*",
+            "public/favicon.svg",
+            "package.json"
+        ],
+        "extraResources": [
+            {
+                "from": "vault",
+                "to": "vault",
+                "filter": [
+                    "**/*"
+                ]
+            }
+        ],
+        "mac": {
+            "category": "public.app-category.productivity",
+            "target": [
+                "dmg",
+                "zip"
+            ]
+        },
+        "win": {
+            "target": [
+                {
+                    "target": "nsis",
+                    "arch": [
+                        "x64"
+                    ]
+                }
+            ]
+        },
+        "nsis": {
+            "oneClick": false,
+            "allowToChangeInstallationDirectory": true,
+            "createDesktopShortcut": true
+        },
+        "linux": {
+            "category": "Office",
+            "target": [
+                "AppImage",
+                "deb"
+            ]
+        }
     },
     "dependencies": {
-        "@google/genai": "^2.4.0",
         "@tailwindcss/vite": "^4.3.3",
         "@vitejs/plugin-react": "^6.1.1",
-        "dotenv": "^17.2.3",
         "html2canvas": "^1.4.1",
         "jspdf": "^4.2.1",
         "lucide-react": "^0.546.0",
         "marked": "^18.3.0",
-        "motion": "^12.23.24",
         "react": "^19.0.1",
         "react-dom": "^19.0.1",
         "vite": "^8.3.0"
@@ -32,6 +91,7 @@
         "concurrently": "^9.0.0",
         "cross-env": "^7.0.0",
         "electron": "^35.7.5",
+        "electron-builder": "^26.18.0",
         "esbuild": "^0.28.0",
         "tailwindcss": "^4.3.3",
         "tsx": "^4.21.0",

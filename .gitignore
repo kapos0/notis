@@ -9,6 +9,7 @@ pnpm-debug.log*
 dist/
 dist-ssr/
 build/
+release/
 *.local
 
 # --- Environment & secrets ---

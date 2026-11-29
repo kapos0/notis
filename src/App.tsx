@@ -1,13 +1,17 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
+  CheckCircle2,
   Columns2,
   Eye,
   FilePlus2,
   FileStack,
   FileText,
   GitFork,
+  Loader2,
   Menu,
-  PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   PanelRight,
   PenLine,
   X,
@@ -55,6 +59,7 @@ import {
   deleteVaultFile,
   fetchVaultIndex,
   isElectronRuntime,
+  openElectronVaultInExplorer,
   renameVaultFile,
   saveVaultFile,
 } from './utils/vaultStorage';
@@ -77,13 +82,20 @@ export default function App() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('saved');
+  const [saveState, setSaveState] = useState<'saving' | 'saved' | 'error'>('saved');
+  const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | VaultFileType>('all');
   const [viewMode, setViewMode] = useState<EditorViewMode>('split');
 
-  const [showSidebar, setShowSidebar] = useState(true);
+  const [showSidebar, setShowSidebar] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem('notis-sidebar-open');
+      if (saved === 'false') return false;
+    }
+    return true;
+  });
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
   const [showRightPanel, setShowRightPanel] = useState(true);
   const [showVaultModal, setShowVaultModal] = useState(false);
@@ -118,27 +130,65 @@ export default function App() {
     pendingSavesRef.current.delete(filePath);
   }, []);
 
+  const flushPendingSaves = useCallback(async () => {
+    const pendingEntries = Array.from(pendingSavesRef.current.entries());
+    if (pendingEntries.length === 0) return;
+
+    saveTimersRef.current.forEach((timer) => window.clearTimeout(timer));
+    saveTimersRef.current.clear();
+    pendingSavesRef.current.clear();
+
+    setSaveState('saving');
+    try {
+      await Promise.all(
+        pendingEntries.map(async ([filePath, content]) => {
+          const savedItem = await saveVaultFile(filePath, content);
+          setFiles((prev) =>
+            prev.map((f) =>
+              f.path === filePath
+                ? { ...f, updatedAt: savedItem.updatedAt, size: savedItem.size }
+                : f
+            )
+          );
+        })
+      );
+      if (saveTimersRef.current.size === 0) {
+        setSaveState('saved');
+        setLastSavedAt(new Date());
+      }
+    } catch (err) {
+      pendingEntries.forEach(([filePath, content]) => {
+        pendingSavesRef.current.set(filePath, content);
+      });
+      setSaveState('error');
+      setErrorMessage(err instanceof Error ? err.message : 'Kaydetme hatası.');
+    }
+  }, []);
+
   useEffect(() => {
     const timers = saveTimersRef.current;
-    const pending = pendingSavesRef.current;
-    const handleBeforeUnload = () => {
-      if (pending.size === 0 || isElectronRuntime()) return;
-      pending.forEach((content, filePath) => {
-        fetch('/api/vault/file', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: filePath, content }),
-          keepalive: true,
-        }).catch(() => {});
-      });
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushPendingSaves();
+      }
     };
+    const handleBeforeUnload = () => {
+      if (pendingSavesRef.current.size === 0) return;
+      void flushPendingSaves();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('beforeunload', handleBeforeUnload);
       timers.forEach((timer) => window.clearTimeout(timer));
       timers.clear();
     };
-  }, []);
+  }, [flushPendingSaves]);
+
+  useEffect(() => {
+    window.localStorage.setItem('notis-sidebar-open', String(showSidebar));
+  }, [showSidebar]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -150,18 +200,28 @@ export default function App() {
     window.localStorage.setItem('notis-theme', theme);
   }, [theme]);
 
-  // Global Quick Capture shortcut (Ctrl+J / Cmd+J or Alt+N)
+  // Global shortcuts: Quick Capture (Ctrl/Cmd+J or Alt+N), Save (Ctrl/Cmd+S), Sidebar Toggle (Ctrl/Cmd+B)
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
       if (((e.ctrlKey || e.metaKey) && key === 'j') || (e.altKey && key === 'n')) {
         e.preventDefault();
         setShowQuickCapture(true);
+      } else if ((e.ctrlKey || e.metaKey) && key === 's') {
+        e.preventDefault();
+        void flushPendingSaves();
+      } else if ((e.ctrlKey || e.metaKey) && key === 'b') {
+        e.preventDefault();
+        if (window.innerWidth < 768) {
+          setShowMobileSidebar((prev) => !prev);
+        } else {
+          setShowSidebar((prev) => !prev);
+        }
       }
     };
     window.addEventListener('keydown', onGlobalKeyDown);
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
-  }, []);
+  }, [flushPendingSaves]);
 
   const applyVaultData = useCallback(
     (data: {
@@ -253,8 +313,11 @@ export default function App() {
           );
           if (saveTimersRef.current.size === 0) {
             setSaveState('saved');
+            setLastSavedAt(new Date());
           }
         } catch (err) {
+          pendingSavesRef.current.set(targetPath, nextContent);
+          setSaveState('error');
           setErrorMessage(err instanceof Error ? err.message : 'Kaydetme hatası.');
         }
       }, 320);
@@ -304,22 +367,26 @@ export default function App() {
           : `# ${baseName}\n\n`;
       }
 
-      const saved = await saveVaultFile(relPath, initialContent);
-      const newItem: VaultItem = {
-        path: relPath,
-        name: saved.name || baseName,
-        folder,
-        type,
-        updatedAt: saved.updatedAt,
-        size: saved.size,
-      };
-      setFiles((prev) => upsertVaultItem(prev, newItem));
-      if (folder && !folders.includes(folder)) {
-        setFolders((prev) => [...prev, folder].sort((a, b) => a.localeCompare(b, 'tr')));
+      try {
+        const saved = await saveVaultFile(relPath, initialContent);
+        const newItem: VaultItem = {
+          path: relPath,
+          name: saved.name || baseName,
+          folder,
+          type,
+          updatedAt: saved.updatedAt,
+          size: saved.size,
+        };
+        setFiles((prev) => upsertVaultItem(prev, newItem));
+        if (folder && !folders.includes(folder)) {
+          setFolders((prev) => [...prev, folder].sort((a, b) => a.localeCompare(b, 'tr')));
+        }
+        setContentsByPath((prev) => ({ ...prev, [relPath]: initialContent }));
+        openFileInTab(relPath);
+        setSaveState('saved');
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : 'Dosya oluşturulamadı.');
       }
-      setContentsByPath((prev) => ({ ...prev, [relPath]: initialContent }));
-      openFileInTab(relPath);
-      setSaveState('saved');
     },
     [files, folders, openFileInTab, templates]
   );
@@ -389,12 +456,16 @@ export default function App() {
   const handleCreateFolder = useCallback(async (folderPath: string) => {
     const cleaned = folderPath.replace(/[\\:*?"<>|]/g, '-').trim();
     if (!cleaned) return;
-    await createVaultFolder(cleaned);
-    setFolders((prev) =>
-      prev.includes(cleaned)
-        ? prev
-        : [...prev, cleaned].sort((a, b) => a.localeCompare(b, 'tr'))
-    );
+    try {
+      await createVaultFolder(cleaned);
+      setFolders((prev) =>
+        prev.includes(cleaned)
+          ? prev
+          : [...prev, cleaned].sort((a, b) => a.localeCompare(b, 'tr'))
+      );
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Klasör oluşturulamadı.');
+    }
   }, []);
 
   const handleRenameFile = useCallback(
@@ -407,23 +478,27 @@ export default function App() {
       clearPendingSaveTimer(oldPath);
       const ext = item.type === 'mindmap' ? '.mindmap.json' : '.md';
       const newPath = item.folder ? `${item.folder}/${sanitized}${ext}` : `${sanitized}${ext}`;
-      await renameVaultFile(oldPath, newPath);
+      try {
+        await renameVaultFile(oldPath, newPath);
 
-      setFiles((prev) =>
-        prev
-          .map((f) =>
-            f.path === oldPath ? { ...f, path: newPath, name: sanitized } : f
-          )
-          .sort((a, b) => a.path.localeCompare(b.path, 'tr'))
-      );
-      setContentsByPath((prev) => {
-        const next = { ...prev };
-        next[newPath] = next[oldPath] || '';
-        delete next[oldPath];
-        return next;
-      });
-      setOpenTabs((prev) => prev.map((p) => (p === oldPath ? newPath : p)));
-      setActivePath((prev) => (prev === oldPath ? newPath : prev));
+        setFiles((prev) =>
+          prev
+            .map((f) =>
+              f.path === oldPath ? { ...f, path: newPath, name: sanitized } : f
+            )
+            .sort((a, b) => a.path.localeCompare(b.path, 'tr'))
+        );
+        setContentsByPath((prev) => {
+          const next = { ...prev };
+          next[newPath] = next[oldPath] || '';
+          delete next[oldPath];
+          return next;
+        });
+        setOpenTabs((prev) => prev.map((p) => (p === oldPath ? newPath : p)));
+        setActivePath((prev) => (prev === oldPath ? newPath : prev));
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : 'Dosya yeniden adlandırılamadı.');
+      }
     },
     [clearPendingSaveTimer, files]
   );
@@ -431,18 +506,22 @@ export default function App() {
   const handleDeleteFile = useCallback(
     async (filePath: string) => {
       clearPendingSaveTimer(filePath);
-      await deleteVaultFile(filePath);
-      setFiles((prev) => prev.filter((f) => f.path !== filePath));
-      setContentsByPath((prev) => {
-        const next = { ...prev };
-        delete next[filePath];
-        return next;
-      });
-      setOpenTabs((prev) => {
-        const next = prev.filter((p) => p !== filePath);
-        setActivePath((curr) => (curr === filePath ? next[0] || null : curr));
-        return next;
-      });
+      try {
+        await deleteVaultFile(filePath);
+        setFiles((prev) => prev.filter((f) => f.path !== filePath));
+        setContentsByPath((prev) => {
+          const next = { ...prev };
+          delete next[filePath];
+          return next;
+        });
+        setOpenTabs((prev) => {
+          const next = prev.filter((p) => p !== filePath);
+          setActivePath((curr) => (curr === filePath ? next[0] || null : curr));
+          return next;
+        });
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : 'Dosya silinemedi.');
+      }
     },
     [clearPendingSaveTimer]
   );
@@ -480,22 +559,26 @@ export default function App() {
     const targetPath = `${folder}/${item.name}.mindmap.json`;
     const serialized = JSON.stringify(mapData, null, 2);
 
-    const saved = await saveVaultFile(targetPath, serialized);
-    if (!folders.includes(folder)) {
-      setFolders((prev) => [...prev, folder].sort((a, b) => a.localeCompare(b, 'tr')));
+    try {
+      const saved = await saveVaultFile(targetPath, serialized);
+      if (!folders.includes(folder)) {
+        setFolders((prev) => [...prev, folder].sort((a, b) => a.localeCompare(b, 'tr')));
+      }
+      setFiles((prev) =>
+        upsertVaultItem(prev, {
+          path: targetPath,
+          name: saved.name || item.name,
+          folder,
+          type: 'mindmap',
+          updatedAt: saved.updatedAt,
+          size: saved.size,
+        })
+      );
+      setContentsByPath((prev) => ({ ...prev, [targetPath]: serialized }));
+      openFileInTab(targetPath);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Zihin haritası oluşturulamadı.');
     }
-    setFiles((prev) =>
-      upsertVaultItem(prev, {
-        path: targetPath,
-        name: saved.name || item.name,
-        folder,
-        type: 'mindmap',
-        updatedAt: saved.updatedAt,
-        size: saved.size,
-      })
-    );
-    setContentsByPath((prev) => ({ ...prev, [targetPath]: serialized }));
-    openFileInTab(targetPath);
   };
 
   const handleExportMindMapToMarkdown = async (data: MindMapData) => {
@@ -505,30 +588,45 @@ export default function App() {
     const mdContent = mindMapToMarkdown(item?.name || 'Zihin Haritası', data);
     const targetPath = `${baseName}.md`;
 
-    const saved = await saveVaultFile(targetPath, mdContent);
-    setFiles((prev) =>
-      upsertVaultItem(prev, {
-        path: targetPath,
-        name: saved.name || baseName,
-        folder: '',
-        type: 'markdown',
-        updatedAt: saved.updatedAt,
-        size: saved.size,
-      })
-    );
-    setContentsByPath((prev) => ({ ...prev, [targetPath]: mdContent }));
-    openFileInTab(targetPath);
+    try {
+      const saved = await saveVaultFile(targetPath, mdContent);
+      setFiles((prev) =>
+        upsertVaultItem(prev, {
+          path: targetPath,
+          name: saved.name || baseName,
+          folder: '',
+          type: 'markdown',
+          updatedAt: saved.updatedAt,
+          size: saved.size,
+        })
+      );
+      setContentsByPath((prev) => ({ ...prev, [targetPath]: mdContent }));
+      openFileInTab(targetPath);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Markdown notuna aktarılamadı.');
+    }
   };
 
   const handleChooseElectronFolder = async () => {
-    const data = await chooseElectronVaultFolder();
-    if (data) {
-      saveTimersRef.current.forEach((timer) => window.clearTimeout(timer));
-      saveTimersRef.current.clear();
-      setOpenTabs([]);
-      setActivePath(null);
-      applyVaultData(data);
-      setShowVaultModal(false);
+    try {
+      await flushPendingSaves();
+      const data = await chooseElectronVaultFolder();
+      if (data) {
+        setOpenTabs([]);
+        setActivePath(null);
+        applyVaultData(data);
+        setShowVaultModal(false);
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Klasör seçilemedi.');
+    }
+  };
+
+  const handleOpenElectronVaultFolder = async () => {
+    try {
+      await openElectronVaultInExplorer();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Klasör açılamadı.');
     }
   };
 
@@ -694,6 +792,7 @@ export default function App() {
     []
   );
   const handleOpenVaultModal = useCallback(() => setShowVaultModal(true), []);
+  const handleToggleSidebar = useCallback(() => setShowSidebar((s) => !s), []);
   const handleCloseMobileSidebar = useCallback(() => setShowMobileSidebar(false), []);
   const handleOpenTemplatesModal = useCallback(
     (initialMode: 'browse' | 'create' = 'browse') =>
@@ -730,31 +829,39 @@ export default function App() {
     [activeContent, activeFile, handleChangeContent]
   );
 
+  const lastSavedLabel = useMemo(() => {
+    if (!lastSavedAt) return null;
+    return lastSavedAt.toLocaleTimeString('tr-TR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }, [lastSavedAt]);
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#F8F9FA] text-zinc-900 dark:bg-[#131416] dark:text-[#ECECEE]">
-      {showSidebar && (
-        <Sidebar
-          files={sidebarFiles}
-          folders={folders}
-          activePath={activePath}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          typeFilter={typeFilter}
-          onTypeFilterChange={setTypeFilter}
-          onSelectFile={openFileInTab}
-          onCreateFile={handleCreateFile}
-          onCreateFolder={handleCreateFolder}
-          onRenameFile={handleRenameFile}
-          onDeleteFile={handleDeleteFile}
-          templates={templates}
-          onOpenTemplatesModal={handleOpenTemplatesModal}
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          onOpenVaultModal={handleOpenVaultModal}
-          isOpenMobile={showMobileSidebar}
-          onCloseMobile={handleCloseMobileSidebar}
-        />
-      )}
+      <Sidebar
+        files={sidebarFiles}
+        folders={folders}
+        activePath={activePath}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        typeFilter={typeFilter}
+        onTypeFilterChange={setTypeFilter}
+        onSelectFile={openFileInTab}
+        onCreateFile={handleCreateFile}
+        onCreateFolder={handleCreateFolder}
+        onRenameFile={handleRenameFile}
+        onDeleteFile={handleDeleteFile}
+        templates={templates}
+        onOpenTemplatesModal={handleOpenTemplatesModal}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        onOpenVaultModal={handleOpenVaultModal}
+        isCollapsed={!showSidebar}
+        onToggleCollapse={handleToggleSidebar}
+        isOpenMobile={showMobileSidebar}
+        onCloseMobile={handleCloseMobileSidebar}
+      />
 
       {/* Main Content Shell */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -765,20 +872,31 @@ export default function App() {
             <div className="flex min-w-0 flex-1 items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setShowMobileSidebar(true)}
-                aria-label="Kasa menüsünü aç"
+                onClick={() => setShowMobileSidebar((prev) => !prev)}
+                aria-label="Kasa menüsünü aç veya kapat"
+                aria-expanded={showMobileSidebar}
                 className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-200 md:hidden dark:hover:bg-white/10"
               >
                 <Menu className="h-4 w-4" />
               </button>
               <button
                 type="button"
-                onClick={() => setShowSidebar((s) => !s)}
-                aria-label={showSidebar ? 'Sol paneli gizle' : 'Sol paneli göster'}
-                title={showSidebar ? 'Sol Paneli Gizle' : 'Sol Paneli Göster'}
-                className="hidden rounded-md p-1.5 text-zinc-500 hover:bg-zinc-200 md:inline-flex dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-200"
+                onClick={handleToggleSidebar}
+                aria-label={showSidebar ? 'Sol paneli gizle' : 'Sol paneli aç'}
+                aria-expanded={showSidebar}
+                title={showSidebar ? 'Sol Paneli Kapat (Ctrl+B)' : 'Sol Paneli Aç (Ctrl+B)'}
+                data-testid="sidebar-toggle-button"
+                className={`hidden rounded-md p-1.5 transition-colors md:inline-flex ${
+                  showSidebar
+                    ? 'text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-100'
+                    : 'bg-indigo-500/15 text-indigo-600 hover:bg-indigo-500/25 dark:text-indigo-300'
+                }`}
               >
-                <PanelLeft className="h-4 w-4" />
+                {showSidebar ? (
+                  <PanelLeftClose className="h-4 w-4" />
+                ) : (
+                  <PanelLeftOpen className="h-4 w-4" />
+                )}
               </button>
 
               {/* Open File Tabs */}
@@ -828,7 +946,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* Right Controls: Save State, Quick Capture, View Switch, Inspector Toggle */}
+            {/* Right Controls: Auto-Save Indicator, Quick Capture, View Switch, Inspector Toggle */}
             <div className="flex shrink-0 items-center gap-2">
               {quickCaptureNotice ? (
                 <span className="hidden text-[11px] font-medium text-indigo-600 dark:text-indigo-400 lg:inline whitespace-nowrap">
@@ -836,9 +954,55 @@ export default function App() {
                 </span>
               ) : (
                 activeFile && (
-                  <span className="hidden text-[11px] text-zinc-400 lg:inline whitespace-nowrap">
-                    {saveState === 'saving' ? 'Kaydediliyor...' : 'Yerel diske kaydedildi'}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void flushPendingSaves()}
+                    role="status"
+                    aria-live="polite"
+                    data-testid="autosave-indicator"
+                    title={
+                      saveState === 'saving'
+                        ? 'Değişiklikler otomatik olarak kaydediliyor...'
+                        : saveState === 'error'
+                        ? 'Kaydetme başarısız oldu. Tekrar denemek için tıklayın.'
+                        : lastSavedLabel
+                        ? `Otomatik kayıt aktif · Son kayıt: ${lastSavedLabel} (Anında kaydet: Ctrl+S)`
+                        : isElectronRuntime()
+                        ? 'Otomatik kayıt aktif · Yerel diske kaydedildi (Ctrl+S)'
+                        : 'Otomatik kayıt aktif · Yerel kasaya kaydedildi (Ctrl+S)'
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      saveState === 'saving'
+                        ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                        : saveState === 'error'
+                        ? 'bg-rose-500/15 text-rose-700 hover:bg-rose-500/25 dark:text-rose-300'
+                        : 'text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-white/5 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    {saveState === 'saving' ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-500" />
+                        <span className="hidden sm:inline">Kaydediliyor...</span>
+                      </>
+                    ) : saveState === 'error' ? (
+                      <>
+                        <AlertCircle className="h-3.5 w-3.5 text-rose-500" />
+                        <span className="hidden sm:inline">Kaydedilemedi · Tekrar dene</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                        <span className="hidden sm:inline">
+                          Otomatik kaydedildi
+                          {lastSavedLabel && (
+                            <span className="hidden xl:inline text-zinc-400 dark:text-zinc-500 tabular-nums">
+                              {' '}· {lastSavedLabel}
+                            </span>
+                          )}
+                        </span>
+                      </>
+                    )}
+                  </button>
                 )
               )}
 
@@ -992,6 +1156,7 @@ export default function App() {
                 onOpenWikiLink={handleOpenWikiLink}
                 onConvertToMindMap={handleConvertNoteToMindMap}
                 onOpenTemplatesModal={handleOpenTemplatesModal}
+                onError={setErrorMessage}
                 jumpHeadingSignal={jumpHeadingSignal}
               />
             ) : (
@@ -1030,6 +1195,7 @@ export default function App() {
         vaultPath={vaultPath}
         fileCount={files.length}
         onChooseElectronFolder={handleChooseElectronFolder}
+        onOpenVaultInExplorer={handleOpenElectronVaultFolder}
         onClose={() => setShowVaultModal(false)}
       />
 

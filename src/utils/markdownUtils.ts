@@ -42,17 +42,19 @@ export const extractHeadings = (markdown: string): HeadingItem[] => {
   const cleaned = stripCodeFences(markdown);
   const lines = cleaned.split(/\r?\n/);
   const headings: HeadingItem[] = [];
+  let headingCounter = 0;
 
   lines.forEach((line, index) => {
     const match = line.match(/^(#{1,4})\s+(.+?)\s*#*$/);
     if (match) {
       const text = match[2].trim();
       if (text) {
+        headingCounter += 1;
         headings.push({
           level: match[1].length,
           text,
           line: index + 1,
-          id: `${slugifyHeading(text)}-${index + 1}`,
+          id: `${slugifyHeading(text)}-${headingCounter}`,
         });
       }
     }
@@ -158,17 +160,17 @@ export const escapeHtml = (input: string): string => {
 };
 
 export const sanitizeSafeUrl = (url: string): string => {
-  const trimmed = url.trim();
-  if (!trimmed) return '#';
-  const lower = trimmed.toLowerCase();
+  const cleaned = url.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  if (!cleaned) return '#';
+  const lower = cleaned.toLowerCase();
   if (
     lower.startsWith('http://') ||
     lower.startsWith('https://') ||
     lower.startsWith('mailto:') ||
     lower.startsWith('#') ||
-    lower.startsWith('/')
+    (lower.startsWith('/') && !lower.startsWith('//'))
   ) {
-    return trimmed;
+    return cleaned;
   }
   return '#';
 };
@@ -178,6 +180,8 @@ export const renderMarkdownToSafeHtml = (markdown: string): string => {
     .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
     .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, '')
     .replace(/<object[\s\S]*?>[\s\S]*?<\/object>/gi, '')
+    .replace(/<embed[\s\S]*?>/gi, '')
+    .replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, '')
     .replace(/\son\w+\s*=\s*(['"]).*?\1/gi, '');
 
   const parser = new Marked({
@@ -266,7 +270,7 @@ export const renderMarkdownToSafeHtml = (markdown: string): string => {
         /(<[^>]+>)|(^|\s)#([\p{L}\p{N}_/-]+)/gmu,
         (seg, tag: string | undefined, lead: string, tagName: string) => {
           if (tag) return tag;
-          return `${lead}<span class="notis-tag">#${tagName}</span>`;
+          return `${lead}<span class="notis-tag">#${escapeHtml(tagName)}</span>`;
         }
       );
       return `${openTag}${highlighted}${closeTag}`;

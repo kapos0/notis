@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('vault:renameFile', { oldPath, newPath }),
   deleteFile: (relPath) => ipcRenderer.invoke('vault:deleteFile', relPath),
   chooseVaultFolder: () => ipcRenderer.invoke('vault:chooseFolder'),
+  openVaultInExplorer: () => ipcRenderer.invoke('vault:openInExplorer'),
+  getAppInfo: () => ipcRenderer.invoke('app:info'),
   exportPdf: (html, defaultFileName) =>
     ipcRenderer.invoke('vault:exportPdf', { html, defaultFileName }),
 });

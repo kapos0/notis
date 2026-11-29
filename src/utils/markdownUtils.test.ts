@@ -78,9 +78,12 @@ test('countWordsAndChars computes accurate counts', () => {
   assert.equal(stats.readingMinutes, 1);
 });
 
-test('sanitizeSafeUrl blocks javascript and data URIs', () => {
+test('sanitizeSafeUrl blocks javascript, data, and protocol-relative URIs', () => {
   assert.equal(sanitizeSafeUrl('javascript:alert(1)'), '#');
+  assert.equal(sanitizeSafeUrl('  java\u0000script:alert(1)'), '#');
   assert.equal(sanitizeSafeUrl('data:text/html,<script>'), '#');
+  assert.equal(sanitizeSafeUrl('//evil.example/payload'), '#');
+  assert.equal(sanitizeSafeUrl('/local/path'), '/local/path');
   assert.equal(sanitizeSafeUrl('https://example.com'), 'https://example.com');
 });
 
@@ -92,6 +95,16 @@ test('renderMarkdownToSafeHtml renders wikilinks, single task checkboxes, tags, 
   assert.equal(checkboxMatches.length, 1);
   assert.match(html, /class="notis-tag">#rehber<\/span>/);
   assert.match(html, /class="notis-tag">#başlangıç<\/span>/);
+});
+
+test('extractHeadings IDs match rendered heading IDs for outline navigation', () => {
+  const md = '# Ana Başlık\n\nParagraf satırı\n\n## İkinci Bölüm\n\n### Detay';
+  const headings = extractHeadings(md);
+  const html = renderMarkdownToSafeHtml(md);
+
+  for (const h of headings) {
+    assert.match(html, new RegExp(`id="${h.id}"`));
+  }
 });
 
 test('getDocumentStats calculates words, chars, lines, and reading time', () => {

@@ -39,6 +39,7 @@ interface MarkdownWorkspaceProps {
   onOpenWikiLink: (targetName: string) => void;
   onConvertToMindMap: () => void;
   onOpenTemplatesModal: (mode?: 'browse' | 'create') => void;
+  onError?: (message: string) => void;
   jumpHeadingSignal: { id: string; seq: number } | null;
 }
 
@@ -54,6 +55,7 @@ export const MarkdownWorkspace: React.FC<MarkdownWorkspaceProps> = React.memo(({
   onOpenWikiLink,
   onConvertToMindMap,
   onOpenTemplatesModal,
+  onError,
   jumpHeadingSignal,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -392,6 +394,12 @@ export const MarkdownWorkspace: React.FC<MarkdownWorkspaceProps> = React.memo(({
                     try {
                       setIsExportingPdf(true);
                       await exportMarkdownAsPdf(fileName, content);
+                    } catch (err) {
+                      onError?.(
+                        err instanceof Error
+                          ? err.message
+                          : 'PDF dışa aktarma sırasında bir hata oluştu.'
+                      );
                     } finally {
                       setIsExportingPdf(false);
                     }

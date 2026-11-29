@@ -181,8 +181,8 @@ export const exportMarkdownAsPdf = async (
   const html = buildStandaloneHtmlDocument(fileName, markdown);
 
   if (typeof window !== 'undefined' && window.electronAPI?.exportPdf) {
-    const saved = await window.electronAPI.exportPdf(html, `${fileName}.pdf`);
-    if (saved) return;
+    await window.electronAPI.exportPdf(html, `${fileName}.pdf`);
+    return;
   }
 
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([

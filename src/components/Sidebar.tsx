@@ -11,6 +11,7 @@ import {
   GitFork,
   HardDrive,
   Moon,
+  PanelLeftClose,
   Pencil,
   Search,
   Sun,
@@ -43,6 +44,8 @@ interface SidebarProps {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   onOpenVaultModal: () => void;
+  isCollapsed: boolean;
+  onToggleCollapse: () => void;
   isOpenMobile: boolean;
   onCloseMobile: () => void;
 }
@@ -71,6 +74,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   theme,
   onToggleTheme,
   onOpenVaultModal,
+  isCollapsed,
+  onToggleCollapse,
   isOpenMobile,
   onCloseMobile,
 }) => {
@@ -314,6 +319,16 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
             className="rounded-md p-1.5 text-zinc-600 transition-colors hover:bg-zinc-200/80 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-100"
           >
             <FolderPlus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label="Sol paneli daralt"
+            aria-expanded={!isCollapsed}
+            title="Sol Paneli Kapat (Ctrl+B)"
+            className="hidden rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-zinc-200/80 hover:text-zinc-900 md:inline-flex dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-100"
+          >
+            <PanelLeftClose className="h-4 w-4" />
           </button>
           <button
             type="button"
@@ -576,7 +591,14 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
 
   return (
     <>
-      <div className="hidden h-full md:flex">{sidebarContent}</div>
+      <div
+        aria-hidden={isCollapsed}
+        className={`hidden h-full shrink-0 overflow-hidden transition-[width,opacity] duration-200 ease-out md:flex ${
+          isCollapsed ? 'w-0 opacity-0 pointer-events-none' : 'w-64 opacity-100'
+        }`}
+      >
+        {sidebarContent}
+      </div>
       {isOpenMobile && (
         <div className="fixed inset-0 z-40 flex md:hidden">
           <div
