@@ -1,0 +1,6 @@
+allowBuilds:
+  '@google/genai': true
+  core-js: true
+  electron: true
+  esbuild: true
+  protobufjs: true

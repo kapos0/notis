@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "node_root",
+      "label": "Kişisel Bilgi Sistemi",
+      "x": 90,
+      "y": 220,
+      "color": "indigo",
+      "notePath": "Hoş Geldiniz.md",
+      "notes": "Ana merkez"
+    },
+    {
+      "id": "node_notes",
+      "label": "Markdown Notları",
+      "x": 360,
+      "y": 110,
+      "color": "sky",
+      "notePath": "Hızlı Başlangıç.md",
+      "notes": "Hızlı yazım ve [[bağlantılar]]"
+    },
+    {
+      "id": "node_ideas",
+      "label": "Proje Fikirleri",
+      "x": 360,
+      "y": 240,
+      "color": "emerald",
+      "notePath": "Notlar/Proje Fikirleri.md",
+      "notes": "Fikir havuzu"
+    },
+    {
+      "id": "node_local",
+      "label": "Yerel Depolama",
+      "x": 360,
+      "y": 370,
+      "color": "amber",
+      "notes": "Hesapsız, %100 lokal .md dosyaları"
+    },
+    {
+      "id": "node_tasks",
+      "label": "Haftalık Hedefler",
+      "x": 640,
+      "y": 240,
+      "color": "rose",
+      "notes": "Etkileşimli görev listeleri"
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_1",
+      "source": "node_root",
+      "target": "node_notes"
+    },
+    {
+      "id": "edge_2",
+      "source": "node_root",
+      "target": "node_ideas"
+    },
+    {
+      "id": "edge_3",
+      "source": "node_root",
+      "target": "node_local"
+    },
+    {
+      "id": "edge_4",
+      "source": "node_ideas",
+      "target": "node_tasks"
+    }
+  ],
+  "viewport": {
+    "x": 24,
+    "y": 24,
+    "zoom": 1
+  }
+}
