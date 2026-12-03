@@ -547,7 +547,7 @@ export function renderMarkdownToHtml(
       'referrerpolicy',
       'loading',
     ],
-    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|notis-asset|data):|\/api\/vault\/assets\/|#|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i,
+    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|notis-asset|data):|#|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i,
   });
 }
 

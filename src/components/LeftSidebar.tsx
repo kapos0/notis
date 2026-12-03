@@ -380,22 +380,20 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       <div className="flex shrink-0 items-center justify-between gap-2 border-t border-[#E6E3DC] px-3 py-2 text-xs text-[#5C5852] dark:border-[#262932] dark:text-[#A39F96]">
         <button
           type="button"
-          onClick={vaultInfo?.runtime === 'electron' ? onSelectVaultFolder : onRevealVault}
-          title={vaultInfo?.vaultPath ?? 'Yerel Kasa'}
+          onClick={onRevealVault}
+          title={vaultInfo?.vaultPath ? `${vaultInfo.vaultPath} (Klasörde göster)` : 'Yerel Kasa'}
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left transition-colors hover:text-[#1A1918] dark:hover:text-[#ECEAE4]"
         >
           <HardDrive className="h-3.5 w-3.5 shrink-0 text-[#8A857D]" />
-          <span className="truncate font-medium">{vaultInfo?.vaultName ?? 'NotisVault'}</span>
+          <span className="truncate font-medium">{vaultInfo?.vaultName ?? 'Notis'}</span>
         </button>
-        {vaultInfo?.runtime === 'electron' && (
-          <button
-            type="button"
-            onClick={onSelectVaultFolder}
-            className="shrink-0 whitespace-nowrap text-[11px] font-medium text-[#1D4ED8] hover:underline dark:text-[#60A5FA]"
-          >
-            Değiştir
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={onSelectVaultFolder}
+          className="shrink-0 whitespace-nowrap text-[11px] font-medium text-[#1D4ED8] hover:underline dark:text-[#60A5FA]"
+        >
+          Değiştir
+        </button>
       </div>
     </aside>
   );

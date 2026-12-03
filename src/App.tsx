@@ -10,7 +10,7 @@ import { MarkdownReader } from './components/MarkdownReader';
 import { DeleteConfirmDialog, NamePromptDialog } from './components/ModalDialogs';
 import { RightSidebar } from './components/RightSidebar';
 import { TopBar } from './components/TopBar';
-import { getVaultClient, isElectronOnlyBuild, isRunningInElectron } from './services/vaultClient';
+import { getVaultClient, isRunningInElectron } from './services/vaultClient';
 import type {
   EditorFont,
   NoteDocument,
@@ -44,7 +44,7 @@ const DEFAULT_LAYOUT: WorkspaceLayout = {
 };
 
 export default function App() {
-  const electronBlocked = isElectronOnlyBuild() && !isRunningInElectron();
+  const electronBlocked = !isRunningInElectron();
 
   const [vaultInfo, setVaultInfo] = useState<VaultInfo | null>(null);
   const [tree, setTree] = useState<VaultNode[]>([]);
@@ -739,15 +739,15 @@ export default function App() {
         <div className="max-w-md space-y-3">
           <h1 className="text-xl font-bold tracking-tight">Notis Masaüstü Uygulaması</h1>
           <p className="text-sm text-[#5C5852] dark:text-[#A39F96]">
-            Bu üretim derlemesi yalnızca Electron masaüstü ortamında çalışacak şekilde yapılandırılmıştır.
-            Lütfen uygulamayı Electron üzerinden başlatın.
+            Notis yalnızca Electron masaüstü uygulaması olarak çalışır. Uygulamayı başlatmak için{' '}
+            <code className="font-code text-xs">npm run electron:start</code> komutunu kullanın.
           </p>
         </div>
       </main>
     );
   }
 
-  const isMacElectron = vaultInfo?.runtime === 'electron' && vaultInfo.platform === 'darwin';
+  const isMacElectron = vaultInfo?.platform === 'darwin';
   const isHomeView = workspaceView === 'home';
 
   return (

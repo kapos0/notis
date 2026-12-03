@@ -49,7 +49,7 @@ export interface WorkspaceLayout {
 export interface VaultInfo {
   vaultPath: string;
   vaultName: string;
-  runtime: 'electron' | 'dev-local';
+  runtime: 'electron';
   platform: string;
 }
 

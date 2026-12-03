@@ -10,8 +10,8 @@ async function buildElectron() {
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
 
-  // 1. Build renderer UI for Electron (offline CSP + tree-shaken dev adapter)
-  execSync('npx vite build --mode electron', { cwd: root, stdio: 'inherit' });
+  // 1. Build Electron renderer UI (offline CSP injected automatically)
+  execSync('npx vite build', { cwd: root, stdio: 'inherit' });
 
   // 2. Bundle Electron main & preload scripts
   const sharedEsbuild = {

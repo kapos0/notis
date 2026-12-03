@@ -7,9 +7,9 @@
     "type": "module",
     "main": "dist-electron/main.cjs",
     "scripts": {
-        "dev": "tsx server.ts",
-        "start": "node server.ts",
-        "build": "vite build",
+        "dev": "vite --port 3000 --host 0.0.0.0",
+        "build": "node scripts/build-electron.mjs",
+        "start": "electron dist-electron/main.cjs",
         "lint": "tsc --noEmit",
         "test": "tsx --test src/utils/markdown.test.ts electron/vaultService.test.ts",
         "electron:build": "node scripts/build-electron.mjs",
