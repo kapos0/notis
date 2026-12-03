@@ -24,7 +24,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), electronCspPlugin()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, '.'),
+      '@': path.resolve(import.meta.dirname, '.'),
     },
   },
   build: {
