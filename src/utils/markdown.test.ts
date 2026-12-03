@@ -4,7 +4,6 @@ import {
   applyMarkdownFormat,
   computeDocumentStats,
   extractHeadings,
-  extractTags,
   extractWikiLinks,
   findMatchesInText,
   insertImageMarkdown,
@@ -37,20 +36,6 @@ test('extractHeadings ignores fenced code blocks and deduplicates IDs', () => {
       { id: 'detaylar', level: 3, line: 6 },
     ],
   );
-});
-
-test('extractTags ignores code blocks and URL fragments', () => {
-  const md = [
-    'Not içeriği #proje ve #Türkçe_Etiket içerir.',
-    'Link: https://example.com/docs#bolum',
-    'Inline `#kodetiketi` yok sayılır.',
-    '```ts',
-    '// #fenced',
-    '```',
-  ].join('\n');
-
-  const tags = extractTags(md);
-  assert.deepEqual(tags, ['proje', 'türkçe_etiket']);
 });
 
 test('extractWikiLinks returns unique linked note titles', () => {

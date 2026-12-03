@@ -1,32 +1,46 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import fs from 'fs';
-import path from 'path';
-import {defineConfig} from 'vite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
 
-export default defineConfig(() => {
+const ELECTRON_OFFLINE_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' notis-asset: data: blob:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self';";
+
+function electronCspPlugin(): Plugin {
   return {
+    name: 'electron-offline-csp',
+    transformIndexHtml(html) {
+      return html.replace(
+        '<head>',
+        `<head>\n    <meta http-equiv="Content-Security-Policy" content="${ELECTRON_OFFLINE_CSP}" />`,
+      );
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const isElectron = mode === 'electron';
+
+  return {
+    base: isElectron ? './' : '/',
     define: {
-      __ELECTRON_ONLY__: JSON.stringify(false),
+      __ELECTRON_ONLY__: JSON.stringify(isElectron),
     },
     plugins: [
       react(),
       tailwindcss(),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      ...(isElectron ? [electronCspPlugin()] : []),
+      // Copies src/assets into dist/ so root-relative URLs still resolve in web builds.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
         closeBundle(error?: Error): void {
-          if (error) {
-            return;
-          }
+          if (error || isElectron) return;
           const distDir = path.resolve(__dirname, 'dist');
           const srcAssets = path.resolve(__dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+            fs.cpSync(srcAssets, path.join(distDir, 'src/assets'), { recursive: true, force: true });
           }
         },
       },
@@ -36,11 +50,16 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: isElectron
+      ? {
+          outDir: 'dist-electron/renderer',
+          emptyOutDir: true,
+          sourcemap: false,
+          target: 'chrome128',
+        }
+      : undefined,
     server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };

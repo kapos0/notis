@@ -18,8 +18,6 @@ export interface VaultNode {
   size: number;
   /** Only for files: pinned state */
   pinned?: boolean;
-  /** Only for files: extracted tags for instant sidebar filtering */
-  tags?: string[];
   /** Only for files: first non-heading excerpt line */
   excerpt?: string;
   /** Only for folders */
@@ -92,7 +90,6 @@ export interface NotisElectronAPI {
   pickAndSaveImage?(): Promise<VaultAsset | null>;
   listAssets(): Promise<VaultAsset[]>;
   revealInFolder(relativePath?: string): Promise<{ ok: boolean }>;
-  onMenuAction?(callback: (action: string) => void): () => void;
 }
 
 declare global {

@@ -10,12 +10,13 @@ import {
   HardDrive,
   Home,
   Pin,
+  RefreshCw,
   Search,
   Trash2,
   X,
 } from 'lucide-react';
 import type { SearchHit, VaultInfo, VaultNode } from '../types/notis';
-import { collectAllTags, filterVaultTree, flattenFiles } from '../utils/vaultTree';
+import { filterVaultTree, flattenFiles } from '../utils/vaultTree';
 
 interface LeftSidebarProps {
   vaultInfo: VaultInfo | null;
@@ -25,11 +26,11 @@ interface LeftSidebarProps {
   searchQuery: string;
   contentSearchHits: SearchHit[];
   searchingContent: boolean;
-  activeTag: string | null;
   isMacElectron: boolean;
+  refreshing: boolean;
   onOpenHome: () => void;
+  onRefreshVault: () => void;
   onSearchChange: (q: string) => void;
-  onSelectTag: (tag: string | null) => void;
   onSelectNote: (relativePath: string, highlightTerm?: string) => void;
   onRequestNewNote: (folderPath: string) => void;
   onRequestNewFolder: (parentPath: string) => void;
@@ -47,11 +48,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   searchQuery,
   contentSearchHits,
   searchingContent,
-  activeTag,
   isMacElectron,
+  refreshing,
   onOpenHome,
+  onRefreshVault,
   onSearchChange,
-  onSelectTag,
   onSelectNote,
   onRequestNewNote,
   onRequestNewFolder,
@@ -66,11 +67,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
   const allFiles = useMemo(() => flattenFiles(tree), [tree]);
   const pinnedFiles = useMemo(() => allFiles.filter((f) => f.pinned), [allFiles]);
-  const allTags = useMemo(() => collectAllTags(tree), [tree]);
-  const filteredTree = useMemo(
-    () => filterVaultTree(tree, searchQuery, activeTag),
-    [tree, searchQuery, activeTag],
-  );
+  const filteredTree = useMemo(() => filterVaultTree(tree, searchQuery), [tree, searchQuery]);
 
   const toggleFolder = (folderPath: string) => {
     setExpandedFolders((prev) => ({ ...prev, [folderPath]: !(prev[folderPath] ?? true) }));
@@ -80,7 +77,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     const paddingLeft = 10 + depth * 14;
 
     if (node.type === 'folder') {
-      const isExpanded = searchQuery.trim().length > 0 || activeTag !== null ? true : (expandedFolders[node.path] ?? true);
+      const isExpanded = searchQuery.trim().length > 0 ? true : (expandedFolders[node.path] ?? true);
       const count = flattenFiles(node.children ?? []).length;
 
       return (
@@ -269,21 +266,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </button>
           )}
         </div>
-
-        {activeTag && (
-          <div className="mt-2 flex items-center justify-between text-xs text-[#5C5852] dark:text-[#A39F96]">
-            <span>
-              Etiket: <strong className="font-semibold text-[#1D4ED8] dark:text-[#60A5FA]">#{activeTag}</strong>
-            </span>
-            <button
-              type="button"
-              onClick={() => onSelectTag(null)}
-              className="underline decoration-[#8A857D]/40 underline-offset-2 hover:text-[#1A1918] dark:hover:text-[#ECEAE4]"
-            >
-              Temizle
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Scrollable Tree or Full-Text Search Results */}
@@ -338,7 +320,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
         ) : (
           <>
             {/* Pinned Notes */}
-            {pinnedFiles.length > 0 && !activeTag && (
+            {pinnedFiles.length > 0 && (
               <div className="mb-3">
                 <div className="flex items-center justify-between px-3 pb-1 text-[11px] font-semibold tracking-wide text-[#8A857D] dark:text-[#7D7A73]">
                   <span>Sabitlenenler</span>
@@ -368,58 +350,29 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             {/* Vault Files & Folders */}
             <div className="flex items-center justify-between px-3 pb-1 text-[11px] font-semibold tracking-wide text-[#8A857D] dark:text-[#7D7A73]">
               <span>Dosyalar</span>
-              <span className="font-code tabular-nums">{allFiles.length} .md</span>
+              <div className="flex items-center gap-1.5">
+                <span className="font-code tabular-nums">{allFiles.length} .md</span>
+                <button
+                  type="button"
+                  onClick={onRefreshVault}
+                  disabled={refreshing}
+                  aria-label="Dosya listesini yenile"
+                  title="Klasörü diskten yenile (Ctrl+R)"
+                  className="flex h-5 w-5 items-center justify-center rounded text-[#8A857D] transition-colors hover:bg-[#EAE7DF] hover:text-[#1A1918] disabled:opacity-60 dark:text-[#7D7A73] dark:hover:bg-[#1E2128] dark:hover:text-[#ECEAE4]"
+                >
+                  <RefreshCw className={`h-3 w-3 ${refreshing ? 'animate-spin text-[#1D4ED8] dark:text-[#60A5FA]' : ''}`} />
+                </button>
+              </div>
             </div>
 
             {filteredTree.length === 0 ? (
               <div className="px-3 py-6 text-center text-xs text-[#8A857D] dark:text-[#7D7A73]">
                 <p>Eşleşen Markdown notu bulunamadı.</p>
-                {activeTag && (
-                  <button
-                    type="button"
-                    onClick={() => onSelectTag(null)}
-                    className="mt-2 font-medium text-[#1D4ED8] hover:underline dark:text-[#60A5FA]"
-                  >
-                    Filtreleri sıfırla
-                  </button>
-                )}
               </div>
             ) : (
               <div>{filteredTree.map((node) => renderNode(node, 0))}</div>
             )}
           </>
-        )}
-
-        {/* Tags index (unboxed editorial typography, zero pills) */}
-        {allTags.length > 0 && (
-          <div className="mt-5 border-t border-[#E6E3DC] px-3 pt-3 dark:border-[#262932]">
-            <div className="mb-1.5 text-[11px] font-semibold tracking-wide text-[#8A857D] dark:text-[#7D7A73]">
-              Etiketler
-            </div>
-            <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-xs">
-              {allTags.slice(0, 14).map(({ tag, count }) => {
-                const selected = activeTag === tag;
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => onSelectTag(selected ? null : tag)}
-                    aria-label={`Etiket filtrele: #${tag} (${count})`}
-                    className={`inline-flex items-baseline gap-1 transition-colors ${
-                      selected
-                        ? 'font-semibold text-[#1D4ED8] underline underline-offset-2 dark:text-[#60A5FA]'
-                        : 'text-[#5C5852] hover:text-[#1A1918] dark:text-[#A39F96] dark:hover:text-[#ECEAE4]'
-                    }`}
-                  >
-                    <span>#{tag}</span>
-                    <span className="font-code text-[10px] tabular-nums text-[#8A857D] opacity-75 dark:text-[#6E6B64]">
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         )}
       </nav>
 

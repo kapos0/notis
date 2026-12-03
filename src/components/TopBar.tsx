@@ -11,6 +11,7 @@ import {
   PanelRight,
   PenLine,
   Pin,
+  RefreshCw,
   Search,
   Sun,
 } from 'lucide-react';
@@ -27,8 +28,10 @@ interface TopBarProps {
   inNoteSearchOpen: boolean;
   theme: ThemeMode;
   saveState: 'saved' | 'saving' | 'dirty';
+  refreshing: boolean;
   isMacElectron: boolean;
   onOpenHome: () => void;
+  onRefreshVault: () => void;
   onChangeViewMode: (mode: ViewMode) => void;
   onToggleLeftSidebar: () => void;
   onToggleRightSidebar: () => void;
@@ -51,8 +54,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   inNoteSearchOpen,
   theme,
   saveState,
+  refreshing,
   isMacElectron,
   onOpenHome,
+  onRefreshVault,
   onChangeViewMode,
   onToggleLeftSidebar,
   onToggleRightSidebar,
@@ -239,8 +244,19 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       )}
 
-      {/* Right: In-Note Search, Command Palette, Focus Mode, Theme, Inspector Toggle */}
+      {/* Right: Refresh, In-Note Search, Command Palette, Focus Mode, Theme, Inspector Toggle */}
       <div className="app-no-drag flex flex-1 items-center justify-end gap-1">
+        <button
+          type="button"
+          onClick={onRefreshVault}
+          disabled={refreshing}
+          aria-label="Kasayı ve notları yenile"
+          title="Kasayı ve notları yenile (Ctrl+R)"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#5C5852] transition-colors hover:bg-[#ECE9E2] hover:text-[#1A1918] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#1D4ED8] dark:text-[#A39F96] dark:hover:bg-[#1E2128] dark:hover:text-[#ECEAE4]"
+        >
+          <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin text-[#1D4ED8] dark:text-[#60A5FA]' : ''}`} />
+        </button>
+
         {!isHomeView && activeNote && (
           <button
             type="button"

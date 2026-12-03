@@ -132,22 +132,6 @@ export function extractHeadings(markdown: string): MarkdownHeading[] {
   return headings;
 }
 
-export function extractTags(markdown: string): string[] {
-  const stripped = markdown
-    .replace(/```[\s\S]*?```/g, '')
-    .replace(/~~~[\s\S]*?~~~/g, '')
-    .replace(/`[^`]*`/g, '')
-    .replace(/https?:\/\/\S+/g, '');
-
-  const matches = stripped.match(/(?:^|\s)#([\p{L}\p{N}_-]+)/gu) ?? [];
-  const unique = new Set<string>();
-  for (const item of matches) {
-    const tag = item.trim().slice(1).toLocaleLowerCase('tr');
-    if (tag) unique.add(tag);
-  }
-  return Array.from(unique);
-}
-
 export function extractWikiLinks(markdown: string): string[] {
   const stripped = markdown
     .replace(/```[\s\S]*?```/g, '')
@@ -482,7 +466,7 @@ export function renderMarkdownToHtml(
   const nextSlug = createSlugTracker();
   let taskIndex = 0;
 
-  // Transform [[WikiLink]], ==highlight==, and #tag tokens outside code blocks
+  // Transform [[WikiLink]] and ==highlight== tokens outside code blocks
   const preprocessed = preprocessCustomSyntax(markdown);
 
   const instance = new Marked({
@@ -553,7 +537,6 @@ export function renderMarkdownToHtml(
     ADD_ATTR: [
       'data-task-index',
       'data-wikilink',
-      'data-tag',
       'data-search-hit',
       'checked',
       'type',
@@ -612,8 +595,6 @@ function preprocessCustomSyntax(markdown: string): string {
       }
       if (inFence) return line;
 
-      const isHeading = /^\s*#{1,6}\s/.test(line);
-
       // Avoid replacing inside inline code segments
       const parts = line.split(/(`[^`]*`)/g);
       return parts
@@ -632,17 +613,6 @@ function preprocessCustomSyntax(markdown: string): string {
           out = out.replace(/==([^=\n]+)==/g, (_m, highlighted: string) => {
             return `<mark class="notis-highlight">${escapeHtmlAttr(highlighted)}</mark>`;
           });
-          if (!isHeading) {
-            out = out.replace(
-              /(^|\s)#([\p{L}\p{N}_-]+)/gu,
-              (_m, lead: string, rawTag: string) => {
-                const normalized = rawTag.toLocaleLowerCase('tr');
-                return `${lead}<button type="button" class="notis-inline-tag" data-tag="${escapeHtmlAttr(
-                  normalized,
-                )}">#${escapeHtmlAttr(rawTag)}</button>`;
-              },
-            );
-          }
           return out;
         })
         .join('');

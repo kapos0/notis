@@ -37,13 +37,11 @@ Notis, tamamen **yerel** çalışan, hiçbir hesap veya bulut bağlantısı gere
 - [x] Yerel kasa klasörünü başlat
 - [ ] Üst çubuktan **Okuyucu** ve **Bölünmüş** modları dene
 - [ ] Sol veya sağ paneli kapatarak **Odak Modu**nu test et
-- [ ] Yeni bir not oluşturup \`#etiket\` ekle
+- [ ] Yeni bir not oluşturup klasörlere düzenle
 
 ## İlgili Notlar
 
 Kısayollar ve sözdizimi örnekleri için [[Kısayollar ve Markdown]] notuna göz atabilir, çalışma planı için [[Notis Yol Haritası]] dosyasına geçebilirsiniz.
-
-#başlangıç #yerel #notis
 `,
   },
   {
@@ -79,8 +77,6 @@ export interface LocalNote {
 ## Bağlantılar
 
 Ana sayfaya dönmek için [[Hoş Geldiniz]] notunu açabilirsiniz.
-
-#rehber #kısayollar #markdown
 `,
   },
   {
@@ -103,8 +99,6 @@ Yerel masaüstü deneyimini hızlı ve sade tutmak için planlanan adımlar.
 - [ ] PDF ve düz HTML dışa aktarım şablonları
 
 İlgili not: [[Hoş Geldiniz]]
-
-#proje #mimari #electron
 `,
   },
 ];
@@ -141,17 +135,6 @@ export function resolveSafePath(vaultRoot: string, relativePath: string): string
     throw new Error('Geçersiz dosya yolu: kasa dizini dışına erişilemez.');
   }
   return target;
-}
-
-function extractInlineTags(content: string): string[] {
-  const withoutCode = content.replace(/```[\s\S]*?```/g, '').replace(/`[^`]*`/g, '');
-  const matches = withoutCode.match(/(?:^|\s)#([\p{L}\p{N}_-]+)/gu) ?? [];
-  const tags = new Set<string>();
-  for (const raw of matches) {
-    const cleaned = raw.trim().slice(1).toLowerCase();
-    if (cleaned) tags.add(cleaned);
-  }
-  return Array.from(tags);
 }
 
 function extractExcerpt(content: string): string {
@@ -265,7 +248,6 @@ export class LocalVaultService {
           updatedAt: stat.mtimeMs,
           size: stat.size,
           pinned: pinnedSet.has(relPath),
-          tags: extractInlineTags(content),
           excerpt: extractExcerpt(content),
         });
       }

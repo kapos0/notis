@@ -1,8 +1,8 @@
 import express from 'express';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
-import { LocalVaultService } from './electron/vaultService';
-import type { VaultInfo, WorkspaceLayout } from './src/types/notis';
+import { LocalVaultService } from './electron/vaultService.ts';
+import type { VaultInfo, WorkspaceLayout } from './src/types/notis.ts';
 
 const PORT = 3000;
 const DEV_VAULT_ROOT = path.resolve(process.cwd(), 'local-vault');

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, Hash, ListTree, SlidersHorizontal } from 'lucide-react';
+import { ArrowUpRight, ListTree, SlidersHorizontal } from 'lucide-react';
 import type { EditorFont, NoteDocument, VaultNode, WorkspaceLayout } from '../types/notis';
 import type { DocumentStats, MarkdownHeading } from '../utils/markdown';
 import { formatBytes, formatRelativeDateTr } from '../utils/vaultTree';
@@ -8,12 +8,10 @@ interface RightSidebarProps {
   activeNote: NoteDocument | null;
   headings: MarkdownHeading[];
   stats: DocumentStats;
-  tags: string[];
   outgoingLinks: Array<{ target: string; matchedNode: VaultNode | null }>;
   backlinks: VaultNode[];
   layout: WorkspaceLayout;
   onJumpToHeading: (heading: MarkdownHeading) => void;
-  onSelectTag: (tag: string) => void;
   onOpenNotePath: (path: string) => void;
   onCreateLinkedNote: (title: string) => void;
   onToggleFormattingToolbar: () => void;
@@ -26,12 +24,10 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
   activeNote,
   headings,
   stats,
-  tags,
   outgoingLinks,
   backlinks,
   layout,
   onJumpToHeading,
-  onSelectTag,
   onOpenNotePath,
   onCreateLinkedNote,
   onToggleFormattingToolbar,
@@ -133,30 +129,9 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
         </section>
       )}
 
-      {/* Document Tags & Links */}
-      {(tags.length > 0 || outgoingLinks.length > 0 || backlinks.length > 0) && (
+      {/* Document Links */}
+      {(outgoingLinks.length > 0 || backlinks.length > 0) && (
         <section className="border-b border-[#E6E3DC] p-3.5 dark:border-[#262932]">
-          {tags.length > 0 && (
-            <div className="mb-3">
-              <div className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-[#5C5852] dark:text-[#A39F96]">
-                <Hash className="h-3.5 w-3.5 text-[#8A857D]" />
-                <span>Bu Nottaki Etiketler</span>
-              </div>
-              <div className="flex flex-wrap gap-x-2.5 gap-y-1 text-xs">
-                {tags.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => onSelectTag(tag)}
-                    className="text-[#1D4ED8] hover:underline dark:text-[#60A5FA]"
-                  >
-                    #{tag}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           {outgoingLinks.length > 0 && (
             <div className="mb-3">
               <div className="mb-1.5 text-xs font-semibold text-[#5C5852] dark:text-[#A39F96]">

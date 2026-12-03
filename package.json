@@ -7,12 +7,17 @@
     "type": "module",
     "main": "dist-electron/main.cjs",
     "scripts": {
+        "dev": "tsx server.ts",
+        "start": "node server.ts",
         "build": "vite build",
+        "lint": "tsc --noEmit",
         "test": "tsx --test src/utils/markdown.test.ts electron/vaultService.test.ts",
         "electron:build": "node scripts/build-electron.mjs",
-        "electron:dev": "node scripts/build-electron.mjs --dev && ELECTRON_DEV=1 electron dist-electron/main.cjs",
+        "electron:dev": "node scripts/build-electron.mjs && ELECTRON_DEV=1 electron dist-electron/main.cjs",
         "electron:start": "node scripts/build-electron.mjs && electron dist-electron/main.cjs",
+        "electron:dist": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml",
         "electron:dist:win": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --win",
+        "electron:dist:mac": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --mac",
         "electron:dist:linux": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --linux"
     },
     "dependencies": {

@@ -5,22 +5,24 @@ import {
   FileText,
   Image as ImageIcon,
   Pin,
+  RefreshCw,
   Search,
   Zap,
 } from 'lucide-react';
 import type { VaultAsset, VaultNode } from '../types/notis';
 import { resolveVaultAssetUrl } from '../services/vaultClient';
-import { collectAllTags, flattenFiles, formatBytes, formatRelativeDateTr } from '../utils/vaultTree';
+import { flattenFiles, formatBytes, formatRelativeDateTr } from '../utils/vaultTree';
 
 interface HomeScreenProps {
   vaultName: string;
   tree: VaultNode[];
   assets: VaultAsset[];
+  refreshing: boolean;
+  onRefreshVault: () => void;
   onOpenNote: (relativePath: string) => void;
   onQuickSaveNote: (title: string, body: string, openAfter: boolean) => Promise<void>;
   onRequestNewNote: () => void;
   onTogglePin: (relativePath: string) => void;
-  onSelectTag: (tag: string) => void;
 }
 
 function countFolders(nodes: VaultNode[]): number {
@@ -37,11 +39,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   vaultName,
   tree,
   assets,
+  refreshing,
+  onRefreshVault,
   onOpenNote,
   onQuickSaveNote,
   onRequestNewNote,
   onTogglePin,
-  onSelectTag,
 }) => {
   const [quickTitle, setQuickTitle] = useState('');
   const [quickBody, setQuickBody] = useState('');
@@ -52,7 +55,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const allFiles = useMemo(() => flattenFiles(tree), [tree]);
   const folderCount = useMemo(() => countFolders(tree), [tree]);
-  const allTags = useMemo(() => collectAllTags(tree), [tree]);
 
   const sortedRecent = useMemo(() => {
     const q = noteFilter.trim().toLocaleLowerCase('tr');
@@ -61,8 +63,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     return list.filter(
       (n) =>
         n.title.toLocaleLowerCase('tr').includes(q) ||
-        (n.excerpt ?? '').toLocaleLowerCase('tr').includes(q) ||
-        (n.tags ?? []).some((t) => t.includes(q.replace(/^#/, ''))),
+        (n.excerpt ?? '').toLocaleLowerCase('tr').includes(q),
     );
   }, [allFiles, noteFilter]);
 
@@ -147,23 +148,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <span className="truncate">{folder}</span>
           <span aria-hidden="true">·</span>
           <span className="font-code tabular-nums">{formatRelativeDateTr(node.updatedAt)}</span>
-          {node.tags && node.tags.length > 0 && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="flex flex-wrap gap-x-2">
-                {node.tags.slice(0, 3).map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => onSelectTag(tag)}
-                    className="text-[#1D4ED8] hover:underline dark:text-[#60A5FA]"
-                  >
-                    #{tag}
-                  </button>
-                ))}
-              </span>
-            </>
-          )}
         </div>
       </div>
     );
@@ -189,23 +173,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <span className="font-code tabular-nums">{folderCount} klasör</span>
               <span aria-hidden="true">·</span>
               <span className="font-code tabular-nums">{assets.length} görsel (assets/)</span>
-              {allTags.length > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-code tabular-nums">{allTags.length} etiket</span>
-                </>
-              )}
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onRequestNewNote}
-            className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#DDD9CE] bg-white px-3 text-xs font-medium text-[#1A1918] transition-colors hover:bg-[#F3F1EC] dark:border-[#2C303C] dark:bg-[#181A1F] dark:text-[#ECEAE4] dark:hover:bg-[#222630]"
-          >
-            <FilePlus className="h-3.5 w-3.5" />
-            <span>Boş Not Oluştur</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onRefreshVault}
+              disabled={refreshing}
+              title="Klasörü diskten yenile (Ctrl+R)"
+              className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#DDD9CE] bg-white px-3 text-xs font-medium text-[#5C5852] transition-colors hover:bg-[#F3F1EC] hover:text-[#1A1918] disabled:opacity-60 dark:border-[#2C303C] dark:bg-[#181A1F] dark:text-[#A39F96] dark:hover:bg-[#222630] dark:hover:text-[#ECEAE4]"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin text-[#1D4ED8] dark:text-[#60A5FA]' : ''}`} />
+              <span>Yenile</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onRequestNewNote}
+              className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#DDD9CE] bg-white px-3 text-xs font-medium text-[#1A1918] transition-colors hover:bg-[#F3F1EC] dark:border-[#2C303C] dark:bg-[#181A1F] dark:text-[#ECEAE4] dark:hover:bg-[#222630]"
+            >
+              <FilePlus className="h-3.5 w-3.5" />
+              <span>Boş Not Oluştur</span>
+            </button>
+          </div>
         </div>
 
         {/* Quick Note Capture Section */}

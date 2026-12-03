@@ -12,39 +12,24 @@ export function flattenFiles(nodes: VaultNode[]): VaultNode[] {
   return out;
 }
 
-export function collectAllTags(nodes: VaultNode[]): Array<{ tag: string; count: number }> {
-  const counts = new Map<string, number>();
-  for (const file of flattenFiles(nodes)) {
-    for (const tag of file.tags ?? []) {
-      counts.set(tag, (counts.get(tag) ?? 0) + 1);
-    }
-  }
-  return Array.from(counts.entries())
-    .map(([tag, count]) => ({ tag, count }))
-    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'tr'));
-}
-
-export function filterVaultTree(nodes: VaultNode[], query: string, activeTag: string | null): VaultNode[] {
+export function filterVaultTree(nodes: VaultNode[], query: string): VaultNode[] {
   const q = query.trim().toLocaleLowerCase('tr');
-  if (!q && !activeTag) return nodes;
+  if (!q) return nodes;
 
   const filtered: VaultNode[] = [];
   for (const node of nodes) {
     if (node.type === 'folder') {
-      const folderMatches = q ? node.name.toLocaleLowerCase('tr').includes(q) : false;
-      const children = filterVaultTree(node.children ?? [], folderMatches && !activeTag ? '' : query, activeTag);
-      if (children.length > 0 || (folderMatches && !activeTag)) {
+      const folderMatches = node.name.toLocaleLowerCase('tr').includes(q);
+      const children = filterVaultTree(node.children ?? [], folderMatches ? '' : query);
+      if (children.length > 0 || folderMatches) {
         filtered.push({ ...node, children });
       }
     } else {
-      const matchesTag = !activeTag || (node.tags ?? []).includes(activeTag);
       const matchesQuery =
-        !q ||
         node.title.toLocaleLowerCase('tr').includes(q) ||
         node.path.toLocaleLowerCase('tr').includes(q) ||
-        (node.excerpt ?? '').toLocaleLowerCase('tr').includes(q) ||
-        (node.tags ?? []).some((t) => t.includes(q.replace(/^#/, '')));
-      if (matchesTag && matchesQuery) {
+        (node.excerpt ?? '').toLocaleLowerCase('tr').includes(q);
+      if (matchesQuery) {
         filtered.push(node);
       }
     }

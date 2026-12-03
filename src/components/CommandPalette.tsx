@@ -12,6 +12,7 @@ import {
   PanelLeft,
   PanelRight,
   PenLine,
+  RefreshCw,
   Search,
   Sun,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ interface CommandPaletteProps {
   theme: ThemeMode;
   onClose: () => void;
   onOpenHome: () => void;
+  onRefreshVault: () => void;
   onSelectNote: (path: string) => void;
   onNewNote: () => void;
   onNewFolder: () => void;
@@ -50,6 +52,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   theme,
   onClose,
   onOpenHome,
+  onRefreshVault,
   onSelectNote,
   onNewNote,
   onNewFolder,
@@ -94,6 +97,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         icon: Home,
         run: () => {
           onOpenHome();
+          onClose();
+        },
+      },
+      {
+        id: 'cmd:refresh-vault',
+        group: 'Komutlar',
+        label: 'Kasayı ve Notları Diskten Yenile',
+        hint: 'Ctrl+R',
+        icon: RefreshCw,
+        run: () => {
+          onRefreshVault();
           onClose();
         },
       },
@@ -222,6 +236,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     theme,
     onClose,
     onOpenHome,
+    onRefreshVault,
     onSelectNote,
     onNewNote,
     onNewFolder,

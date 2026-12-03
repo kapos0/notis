@@ -11,7 +11,6 @@ interface MarkdownReaderProps {
   activeHighlightIndex?: number;
   onToggleTask: (taskIndex: number) => void;
   onClickWikiLink: (target: string) => void;
-  onClickTag: (tag: string) => void;
 }
 
 export const MarkdownReader: React.FC<MarkdownReaderProps> = ({
@@ -23,7 +22,6 @@ export const MarkdownReader: React.FC<MarkdownReaderProps> = ({
   activeHighlightIndex,
   onToggleTask,
   onClickWikiLink,
-  onClickTag,
 }) => {
   const renderedHtml = useMemo(
     () =>
@@ -70,16 +68,6 @@ export const MarkdownReader: React.FC<MarkdownReaderProps> = ({
       if (linkTarget) {
         e.preventDefault();
         onClickWikiLink(linkTarget);
-      }
-      return;
-    }
-
-    const tagBtn = target.closest<HTMLElement>('[data-tag]');
-    if (tagBtn) {
-      const tagValue = tagBtn.getAttribute('data-tag');
-      if (tagValue) {
-        e.preventDefault();
-        onClickTag(tagValue);
       }
     }
   };

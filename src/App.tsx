@@ -24,7 +24,6 @@ import type {
 import {
   computeDocumentStats,
   extractHeadings,
-  extractTags,
   extractWikiLinks,
   findMatchesInText,
   toggleTaskAtIndex,
@@ -55,13 +54,13 @@ export default function App() {
   const [content, setContent] = useState('');
   const [layout, setLayout] = useState<WorkspaceLayout>(DEFAULT_LAYOUT);
   const [loading, setLoading] = useState(!electronBlocked);
+  const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'dirty'>('saved');
 
   const [searchQuery, setSearchQuery] = useState('');
   const [contentSearchHits, setContentSearchHits] = useState<SearchHit[]>([]);
   const [searchingContent, setSearchingContent] = useState(false);
-  const [activeTag, setActiveTag] = useState<string | null>(null);
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
   const [backlinks, setBacklinks] = useState<VaultNode[]>([]);
 
@@ -220,6 +219,48 @@ export default function App() {
       setLoading(false);
     }
   }, [client]);
+
+  const refreshVault = useCallback(async () => {
+    if (!client) return;
+    setRefreshing(true);
+    setErrorMessage(null);
+    const startedAt = Date.now();
+    try {
+      await flushPendingWrite();
+      const [info, { tree: loadedTree }, loadedAssets] = await Promise.all([
+        client.getVaultInfo(),
+        client.listTree(),
+        client.listAssets().catch(() => [] as VaultAsset[]),
+      ]);
+      setVaultInfo(info);
+      setTree(loadedTree);
+      setAssets(loadedAssets);
+
+      if (activeNote) {
+        const files = flattenFiles(loadedTree);
+        const stillExists = files.some((f) => f.path === activeNote.path);
+        if (stillExists) {
+          const reloadedDoc = await client.readNote(activeNote.path);
+          setActiveNote(reloadedDoc);
+          setContent(reloadedDoc.content);
+          setSaveState('saved');
+        } else {
+          setActiveNote(null);
+          setContent('');
+          setWorkspaceView('home');
+          updateLayout({ activeNotePath: null });
+        }
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Kasa yenilenemedi.');
+    } finally {
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < 280) {
+        await new Promise((resolve) => window.setTimeout(resolve, 280 - elapsed));
+      }
+      setRefreshing(false);
+    }
+  }, [client, flushPendingWrite, activeNote, updateLayout]);
 
   useEffect(() => {
     if (!electronBlocked) {
@@ -594,7 +635,7 @@ export default function App() {
     [inNoteMatches, layout.viewMode],
   );
 
-  // Global keyboard shortcuts & Electron native menu events
+  // Global keyboard shortcuts
   useEffect(() => {
     const cycleViewMode = () => {
       updateLayout((prev) => {
@@ -605,11 +646,20 @@ export default function App() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F5') {
+        e.preventDefault();
+        void refreshVault();
+        return;
+      }
+
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
       const key = e.key.toLowerCase();
 
-      if (key === 'k' || key === 'p') {
+      if (key === 'r') {
+        e.preventDefault();
+        void refreshVault();
+      } else if (key === 'k' || key === 'p') {
         e.preventDefault();
         setCommandPaletteOpen((open) => !open);
       } else if (key === '\\') {
@@ -659,71 +709,13 @@ export default function App() {
     };
 
     window.addEventListener('keydown', onKeyDown);
-
-    const unsubscribeMenu = client?.onMenuAction?.((action) => {
-      switch (action) {
-        case 'new-note':
-          setNameDialog({ open: true, mode: 'note', targetFolder: '' });
-          break;
-        case 'new-folder':
-          setNameDialog({ open: true, mode: 'folder', targetFolder: '' });
-          break;
-        case 'select-vault':
-          void handleSelectVaultFolder();
-          break;
-        case 'reveal-vault':
-          handleRevealVault();
-          break;
-        case 'toggle-left-sidebar':
-          updateLayout((prev) => ({
-            ...prev,
-            leftSidebarOpen: !prev.leftSidebarOpen,
-            focusMode: false,
-          }));
-          break;
-        case 'toggle-right-sidebar':
-          updateLayout((prev) => ({
-            ...prev,
-            rightSidebarOpen: !prev.rightSidebarOpen,
-            focusMode: false,
-          }));
-          break;
-        case 'toggle-focus-mode':
-          toggleFocusMode();
-          break;
-        case 'mode-write':
-          updateLayout({ viewMode: 'write' });
-          break;
-        case 'mode-split':
-          updateLayout({ viewMode: 'split' });
-          break;
-        case 'mode-read':
-          updateLayout({ viewMode: 'read' });
-          break;
-        case 'command-palette':
-          setCommandPaletteOpen(true);
-          break;
-        case 'find-in-note':
-          if (workspaceView === 'editor' && activeNote) {
-            setInNoteSearchOpen(true);
-          }
-          break;
-        case 'go-home':
-          void openHomeScreen();
-          break;
-      }
-    });
-
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      unsubscribeMenu?.();
     };
   }, [
     activeNote,
-    client,
-    handleRevealVault,
-    handleSelectVaultFolder,
     openHomeScreen,
+    refreshVault,
     toggleFocusMode,
     updateLayout,
     workspaceView,
@@ -732,7 +724,6 @@ export default function App() {
   // Derived document analysis
   const headings = useMemo(() => extractHeadings(content), [content]);
   const stats = useMemo(() => computeDocumentStats(content), [content]);
-  const docTags = useMemo(() => extractTags(content), [content]);
   const outgoingLinks = useMemo(
     () =>
       extractWikiLinks(content).map((target) => ({
@@ -771,11 +762,11 @@ export default function App() {
           searchQuery={searchQuery}
           contentSearchHits={contentSearchHits}
           searchingContent={searchingContent}
-          activeTag={activeTag}
           isMacElectron={isMacElectron}
+          refreshing={refreshing}
           onOpenHome={() => void openHomeScreen()}
+          onRefreshVault={() => void refreshVault()}
           onSearchChange={setSearchQuery}
-          onSelectTag={setActiveTag}
           onSelectNote={(p, highlightTerm) => void openNote(p, highlightTerm)}
           onRequestNewNote={(folderPath) =>
             setNameDialog({ open: true, mode: 'note', targetFolder: folderPath })
@@ -803,8 +794,10 @@ export default function App() {
           inNoteSearchOpen={inNoteSearchOpen}
           theme={layout.theme}
           saveState={saveState}
+          refreshing={refreshing}
           isMacElectron={isMacElectron}
           onOpenHome={() => void openHomeScreen()}
+          onRefreshVault={() => void refreshVault()}
           onChangeViewMode={(mode: ViewMode) => updateLayout({ viewMode: mode })}
           onToggleLeftSidebar={() =>
             updateLayout((prev) => ({
@@ -884,18 +877,14 @@ export default function App() {
               vaultName={vaultInfo?.vaultName ?? 'Notis Kasa'}
               tree={tree}
               assets={assets}
+              refreshing={refreshing}
+              onRefreshVault={() => void refreshVault()}
               onOpenNote={(p) => void openNote(p)}
               onQuickSaveNote={handleQuickSaveNote}
               onRequestNewNote={() =>
                 setNameDialog({ open: true, mode: 'note', targetFolder: '' })
               }
               onTogglePin={(p) => void handleTogglePin(p)}
-              onSelectTag={(tag) => {
-                setActiveTag(tag);
-                if (!layout.leftSidebarOpen) {
-                  updateLayout({ leftSidebarOpen: true, focusMode: false });
-                }
-              }}
             />
           ) : !activeNote ? (
             <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
@@ -942,12 +931,6 @@ export default function App() {
                   activeHighlightIndex={inNoteSearchOpen ? inNoteMatchIndex : -1}
                   onToggleTask={handleToggleTask}
                   onClickWikiLink={(target) => void handleOpenOrCreateWikiLink(target)}
-                  onClickTag={(tag) => {
-                    setActiveTag(tag);
-                    if (!layout.leftSidebarOpen) {
-                      updateLayout({ leftSidebarOpen: true, focusMode: false });
-                    }
-                  }}
                 />
               )}
             </div>
@@ -978,17 +961,10 @@ export default function App() {
           activeNote={activeNote}
           headings={headings}
           stats={stats}
-          tags={docTags}
           outgoingLinks={outgoingLinks}
           backlinks={backlinks}
           layout={layout}
           onJumpToHeading={handleJumpToHeading}
-          onSelectTag={(tag) => {
-            setActiveTag(tag);
-            if (!layout.leftSidebarOpen) {
-              updateLayout({ leftSidebarOpen: true, focusMode: false });
-            }
-          }}
           onOpenNotePath={(p) => void openNote(p)}
           onCreateLinkedNote={(title) => void handleOpenOrCreateWikiLink(title)}
           onToggleFormattingToolbar={() =>
@@ -1015,6 +991,7 @@ export default function App() {
         theme={layout.theme}
         onClose={() => setCommandPaletteOpen(false)}
         onOpenHome={() => void openHomeScreen()}
+        onRefreshVault={() => void refreshVault()}
         onSelectNote={(p) => void openNote(p)}
         onNewNote={() => setNameDialog({ open: true, mode: 'note', targetFolder: '' })}
         onNewFolder={() => setNameDialog({ open: true, mode: 'folder', targetFolder: '' })}
