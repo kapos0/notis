@@ -6,11 +6,11 @@ export type ThemeMode = 'light' | 'dark';
 
 export interface VaultNode {
   type: 'file' | 'folder';
-  /** Relative path from vault root using forward slashes, e.g. "Projeler/yol-haritasi.md" */
+  /** Relative path from vault root using forward slashes, e.g. "Projeler/yol-haritasi.md" or "not.txt" */
   path: string;
-  /** File or folder name, e.g. "yol-haritasi.md" */
+  /** File or folder name, e.g. "yol-haritasi.md" or "not.txt" */
   name: string;
-  /** Display title without .md extension for files */
+  /** Display title without .md / .txt extension for files */
   title: string;
   /** Last modified timestamp in ms */
   updatedAt: number;
@@ -37,6 +37,9 @@ export interface NoteDocument {
 export interface WorkspaceLayout {
   leftSidebarOpen: boolean;
   rightSidebarOpen: boolean;
+  leftSidebarWidth: number;
+  rightSidebarWidth: number;
+  splitRatio: number;
   formattingToolbarOpen: boolean;
   lineNumbersVisible: boolean;
   focusMode: boolean;

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { VaultNode } from '../types/notis';
+import type { NoteExtension } from '../utils/vaultTree';
 
 interface NamePromptDialogProps {
   open: boolean;
@@ -17,6 +18,7 @@ export const NamePromptDialog: React.FC<NamePromptDialogProps> = ({
   onSubmit,
 }) => {
   const [name, setName] = useState('');
+  const [format, setFormat] = useState<NoteExtension>('.md');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -24,11 +26,24 @@ export const NamePromptDialog: React.FC<NamePromptDialogProps> = ({
   useEffect(() => {
     if (open) {
       setName('');
+      setFormat('.md');
       setError(null);
       setSubmitting(false);
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onCancel]);
 
   if (!open) return null;
 
@@ -44,7 +59,9 @@ export const NamePromptDialog: React.FC<NamePromptDialogProps> = ({
     setSubmitting(true);
     setError(null);
     try {
-      await onSubmit(trimmed);
+      const hasExplicitExt = /\.(md|txt)$/i.test(trimmed);
+      const finalName = isNote && !hasExplicitExt ? `${trimmed}${format}` : trimmed;
+      await onSubmit(finalName);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'İşlem tamamlanamadı.');
       setSubmitting(false);
@@ -68,13 +85,13 @@ export const NamePromptDialog: React.FC<NamePromptDialogProps> = ({
           id="notis-name-dialog-title"
           className="text-base font-semibold text-[#1A1918] dark:text-[#F6F4EF]"
         >
-          {isNote ? 'Yeni Markdown Notu' : 'Yeni Klasör'}
+          {isNote ? 'Yeni Not Oluştur' : 'Yeni Klasör'}
         </h2>
         <p className="mt-1 text-xs text-[#5C5852] dark:text-[#A39F96]">
           {targetFolder
             ? `Konum: ${targetFolder}/`
             : isNote
-              ? 'Not doğrudan kasa klasörüne .md dosyası olarak kaydedilir.'
+              ? `Not doğrudan kasa klasörüne ${format} dosyası olarak kaydedilir.`
               : 'Klasör doğrudan kasa dizininde oluşturulur.'}
         </p>
 
@@ -103,6 +120,36 @@ export const NamePromptDialog: React.FC<NamePromptDialogProps> = ({
             </p>
           )}
         </div>
+
+        {isNote && (
+          <div className="mt-3.5">
+            <span className="mb-1.5 block text-xs font-medium text-[#43403B] dark:text-[#C7C3BA]">
+              Dosya biçimi
+            </span>
+            <div className="grid grid-cols-2 gap-1.5 rounded-md border border-[#E2DFD7] bg-[#F3F1EC] p-0.5 dark:border-[#2A2E38] dark:bg-[#121316]">
+              {(
+                [
+                  { id: '.md', label: 'Markdown (.md)' },
+                  { id: '.txt', label: 'Düz Metin (.txt)' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setFormat(opt.id)}
+                  aria-pressed={format === opt.id}
+                  className={`rounded py-1.5 text-center text-xs font-medium transition-colors ${
+                    format === opt.id
+                      ? 'bg-white text-[#1A1918] shadow-xs dark:bg-[#262932] dark:text-[#F6F4EF]'
+                      : 'text-[#5C5852] hover:text-[#1A1918] dark:text-[#A39F96] dark:hover:text-[#ECEAE4]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="mt-5 flex items-center justify-end gap-2">
           <button
@@ -142,6 +189,18 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
     setDeleting(false);
   }, [target]);
 
+  useEffect(() => {
+    if (!target) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [target, onCancel]);
+
   if (!target) return null;
 
   const isFolder = target.type === 'folder';
@@ -169,7 +228,7 @@ export const DeleteConfirmDialog: React.FC<DeleteConfirmDialogProps> = ({
             {target.name}
           </strong>{' '}
           {isFolder
-            ? 'klasörü ve içindeki tüm Markdown dosyaları cihazdan kalıcı olarak silinecek.'
+            ? 'klasörü ve içindeki tüm dosyalar cihazdan kalıcı olarak silinecek.'
             : 'dosyası cihazdan kalıcı olarak silinecek.'}
         </p>
 

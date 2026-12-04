@@ -2,9 +2,10 @@ import React from 'react';
 import { ArrowUpRight, ListTree, SlidersHorizontal } from 'lucide-react';
 import type { EditorFont, NoteDocument, VaultNode, WorkspaceLayout } from '../types/notis';
 import type { DocumentStats, MarkdownHeading } from '../utils/markdown';
-import { formatBytes, formatRelativeDateTr } from '../utils/vaultTree';
+import { formatBytes, formatRelativeDateTr, isPlainTextNote } from '../utils/vaultTree';
 
 interface RightSidebarProps {
+  width: number;
   activeNote: NoteDocument | null;
   headings: MarkdownHeading[];
   stats: DocumentStats;
@@ -21,6 +22,7 @@ interface RightSidebarProps {
 }
 
 export const RightSidebar: React.FC<RightSidebarProps> = ({
+  width,
   activeNote,
   headings,
   stats,
@@ -35,13 +37,16 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
   onToggleFocusMode,
   onChangeEditorFont,
 }) => {
+  const isPlainText = activeNote ? isPlainTextNote(activeNote.name) : false;
   const taskPercent =
     stats.tasksTotal > 0 ? Math.round((stats.tasksCompleted / stats.tasksTotal) * 100) : 0;
 
   return (
     <aside
       aria-label="Belge içindekiler ve modül ayarları"
-      className="flex h-full w-64 shrink-0 flex-col overflow-y-auto border-l border-[#E6E3DC] bg-[#F3F1EC] select-none dark:border-[#262932] dark:bg-[#181A1F]"
+      data-testid="right-sidebar"
+      style={{ width: `${width}px` }}
+      className="flex h-full shrink-0 flex-col overflow-y-auto bg-[#F3F1EC] select-none dark:bg-[#181A1F]"
     >
       {/* Table of Contents */}
       <section className="border-b border-[#E6E3DC] p-3.5 dark:border-[#262932]">
@@ -50,7 +55,11 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
           <span>İçindekiler</span>
         </div>
 
-        {headings.length === 0 ? (
+        {isPlainText ? (
+          <p className="text-xs text-[#8A857D] dark:text-[#7D7A73]">
+            Düz metin (<span className="font-code">.txt</span>) belgeleri satır bazlı görüntülenir.
+          </p>
+        ) : headings.length === 0 ? (
           <p className="text-xs text-[#8A857D] dark:text-[#7D7A73]">
             Başlık eklemek için <span className="font-code">#</span> kullanın.
           </p>
@@ -82,6 +91,12 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
               <dt className="text-[#8A857D] dark:text-[#7D7A73]">Dosya</dt>
               <dd className="font-code truncate text-right text-[#1A1918] dark:text-[#ECEAE4]">
                 {activeNote.name}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-[#8A857D] dark:text-[#7D7A73]">Biçim</dt>
+              <dd className="font-code text-[#1A1918] dark:text-[#ECEAE4]">
+                {isPlainText ? 'Düz Metin (.txt)' : 'Markdown (.md)'}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2">

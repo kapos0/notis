@@ -7,6 +7,8 @@ import {
   extractWikiLinks,
   findMatchesInText,
   insertImageMarkdown,
+  renderMarkdownToHtml,
+  renderPlainTextToHtml,
   slugifyHeading,
   toggleTaskAtIndex,
 } from './markdown';
@@ -113,4 +115,26 @@ test('findMatchesInText locates all case-insensitive and case-sensitive matches 
   const sensitive = findMatchesInText(doc, 'NOTİS', true);
   assert.equal(sensitive.length, 1);
   assert.equal(sensitive[0].line, 2);
+});
+
+test('renderPlainTextToHtml escapes HTML and highlights Turkish matches safely', () => {
+  const raw = 'Satır 1: <script>alert(1)</script>\nİSTANBUL notu ve istanbul listesi';
+  const html = renderPlainTextToHtml(raw, {
+    highlightQuery: 'istanbul',
+    highlightCaseSensitive: false,
+    activeHighlightIndex: 1,
+  });
+
+  assert.equal(html.includes('<script>'), false);
+  assert.ok(html.includes('&lt;script&gt;'));
+  assert.ok(html.includes('data-search-hit="0">İSTANBUL</mark>'));
+  assert.ok(html.includes('notis-search-hit-active" data-search-hit="1">istanbul</mark>'));
+});
+
+test('renderMarkdownToHtml blocks unsafe javascript and non-image data URIs', () => {
+  const html = renderMarkdownToHtml(
+    '[tıkla](javascript:alert(1)) ![x](data:text/html;base64,PHNjcmlwdD4=)',
+  );
+  assert.equal(html.includes('javascript:'), false);
+  assert.equal(html.includes('data:text/html'), false);
 });

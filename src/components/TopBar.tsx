@@ -16,6 +16,7 @@ import {
   Sun,
 } from 'lucide-react';
 import type { NoteDocument, ThemeMode, ViewMode } from '../types/notis';
+import { getNoteExtension } from '../utils/vaultTree';
 
 interface TopBarProps {
   activeNote: NoteDocument | null;
@@ -73,6 +74,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    setEditingTitle(false);
+  }, [activeNote?.path]);
+
+  useEffect(() => {
     if (editingTitle) {
       inputRef.current?.focus();
       inputRef.current?.select();
@@ -98,11 +103,13 @@ export const TopBar: React.FC<TopBarProps> = ({
       : vaultName
     : vaultName;
 
+  const activeExtension = activeNote ? getNoteExtension(activeNote.name) : '.md';
+
   return (
     <header
-      className={`app-drag-region flex h-12 shrink-0 items-center justify-between gap-4 border-b border-[#E6E3DC] bg-[#FAF9F6] px-3 transition-colors dark:border-[#262932] dark:bg-[#121316] ${
-        isMacElectron && !leftSidebarOpen ? 'pl-20' : ''
-      }`}
+      className={`flex h-12 shrink-0 items-center justify-between gap-4 border-b border-[#E6E3DC] bg-[#FAF9F6] px-3 transition-colors dark:border-[#262932] dark:bg-[#121316] ${
+        isMacElectron ? 'app-drag-region' : ''
+      } ${isMacElectron && !leftSidebarOpen ? 'pl-20' : ''}`}
     >
       {/* Left: Modular Left Sidebar Toggle + Document Breadcrumb */}
       <div className="app-no-drag flex min-w-0 flex-1 items-center gap-2">
@@ -140,13 +147,13 @@ export const TopBar: React.FC<TopBarProps> = ({
             </span>
           ) : (
             <>
-              <span className="hidden truncate text-xs text-[#8A857D] sm:inline dark:text-[#7D7A73]">
+              <span className="hidden truncate text-xs text-[#8A857D] xl:inline dark:text-[#7D7A73]">
                 {folderBreadcrumb}
               </span>
               {activeNote && (
                 <>
                   <span
-                    className="hidden text-xs text-[#C4BFB5] sm:inline dark:text-[#3A3E4B]"
+                    className="hidden text-xs text-[#C4BFB5] xl:inline dark:text-[#3A3E4B]"
                     aria-hidden="true"
                   >
                     /
@@ -174,7 +181,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                     >
                       {activeNote.title}
                       <span className="font-code ml-0.5 text-xs font-normal text-[#8A857D] dark:text-[#7D7A73]">
-                        .md
+                        {activeExtension}
                       </span>
                     </button>
                   )}
@@ -245,7 +252,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       )}
 
       {/* Right: Refresh, In-Note Search, Command Palette, Focus Mode, Theme, Inspector Toggle */}
-      <div className="app-no-drag flex flex-1 items-center justify-end gap-1">
+      <div className="app-no-drag flex shrink-0 items-center justify-end gap-1">
         <button
           type="button"
           onClick={onRefreshVault}
@@ -284,7 +291,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Search className="h-3.5 w-3.5 shrink-0" />
           <span className="hidden lg:inline">Komutlar</span>
           <kbd className="font-code hidden text-[11px] text-[#8A857D] lg:inline dark:text-[#6E6B64]">
-            ⌘K
+            {isMacElectron ? '⌘K' : 'Ctrl+K'}
           </kbd>
         </button>
 

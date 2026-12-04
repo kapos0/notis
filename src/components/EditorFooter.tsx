@@ -8,6 +8,7 @@ interface EditorFooterProps {
   cursor: { line: number; column: number };
   saveState: 'saved' | 'saving' | 'dirty';
   viewMode: ViewMode;
+  isPlainText?: boolean;
   formattingToolbarOpen: boolean;
   onToggleFormattingToolbar: () => void;
 }
@@ -17,6 +18,7 @@ export const EditorFooter: React.FC<EditorFooterProps> = ({
   cursor,
   saveState,
   viewMode,
+  isPlainText = false,
   formattingToolbarOpen,
   onToggleFormattingToolbar,
 }) => {
@@ -33,7 +35,7 @@ export const EditorFooter: React.FC<EditorFooterProps> = ({
           ·
         </span>
         <span className="font-code tabular-nums">{stats.readingMinutes} dk okuma</span>
-        {stats.tasksTotal > 0 && (
+        {!isPlainText && stats.tasksTotal > 0 && (
           <>
             <span aria-hidden="true">·</span>
             <span className="font-code tabular-nums">
@@ -46,17 +48,19 @@ export const EditorFooter: React.FC<EditorFooterProps> = ({
       <div className="flex items-center gap-3 whitespace-nowrap">
         {viewMode !== 'read' && (
           <>
-            <button
-              type="button"
-              onClick={onToggleFormattingToolbar}
-              aria-pressed={formattingToolbarOpen}
-              className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-[#5C5852] transition-colors hover:bg-[#ECE9E2] hover:text-[#1A1918] dark:text-[#A39F96] dark:hover:bg-[#1E2128] dark:hover:text-[#ECEAE4]"
-            >
-              <Type className="h-3 w-3" />
-              <span className="hidden md:inline">
-                {formattingToolbarOpen ? 'Araç çubuğunu gizle' : 'Araç çubuğunu göster'}
-              </span>
-            </button>
+            {!isPlainText && (
+              <button
+                type="button"
+                onClick={onToggleFormattingToolbar}
+                aria-pressed={formattingToolbarOpen}
+                className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-[#5C5852] transition-colors hover:bg-[#ECE9E2] hover:text-[#1A1918] dark:text-[#A39F96] dark:hover:bg-[#1E2128] dark:hover:text-[#ECEAE4]"
+              >
+                <Type className="h-3 w-3" />
+                <span className="hidden md:inline">
+                  {formattingToolbarOpen ? 'Araç çubuğunu gizle' : 'Araç çubuğunu göster'}
+                </span>
+              </button>
+            )}
             <span className="font-code hidden tabular-nums sm:inline">
               St {cursor.line}, Stn {cursor.column}
             </span>

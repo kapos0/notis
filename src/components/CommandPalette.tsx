@@ -125,7 +125,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'cmd:new-note',
         group: 'Komutlar',
-        label: 'Yeni Markdown notu oluştur',
+        label: 'Yeni not oluştur (.md / .txt)',
         hint: 'Ctrl+N',
         icon: FilePlus,
         run: () => {

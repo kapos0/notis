@@ -6,13 +6,23 @@ import path from 'node:path';
 import {
   LocalVaultService,
   ensureMarkdownExtension,
+  ensureNoteExtension,
+  isSupportedNoteFile,
   resolveSafePath,
+  stripNoteExtension,
 } from './vaultService';
 
-test('ensureMarkdownExtension sanitizes invalid characters and appends .md', () => {
+test('ensureMarkdownExtension & ensureNoteExtension sanitize names and preserve .md/.txt', () => {
   assert.equal(ensureMarkdownExtension('Günlük Not'), 'Günlük Not.md');
   assert.equal(ensureMarkdownExtension('plan.md'), 'plan.md');
   assert.equal(ensureMarkdownExtension('  /test:*?  '), 'test.md');
+  assert.equal(ensureNoteExtension('liste.txt'), 'liste.txt');
+  assert.equal(ensureNoteExtension('notlar', '.txt'), 'notlar.txt');
+  assert.equal(stripNoteExtension('notlar.txt'), 'notlar');
+  assert.equal(stripNoteExtension('plan.md'), 'plan');
+  assert.equal(isSupportedNoteFile('belge.txt'), true);
+  assert.equal(isSupportedNoteFile('belge.MD'), true);
+  assert.equal(isSupportedNoteFile('gizli.json'), false);
 });
 
 test('resolveSafePath blocks path traversal outside vault root', () => {
@@ -81,6 +91,69 @@ test('LocalVaultService performs real .md CRUD, folders, rename, pin, and search
       false,
       'Centralized assets folder should stay separate from markdown note folders',
     );
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('LocalVaultService reads, edits, creates, renames, and searches .txt files (including UTF-8 BOM)', async () => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'notis-txt-test-'));
+  try {
+    // Pre-populate vault with an existing .txt file containing UTF-8 BOM (like Windows Notepad)
+    await fs.writeFile(
+      path.join(tempDir, 'gunluk.txt'),
+      '\uFEFFSabah yapılacaklar\n  - Raporu gönder\n  - Sunumu kontrol et\n',
+      'utf-8',
+    );
+    // Also put an unsupported file to verify it is ignored and rejected
+    await fs.writeFile(path.join(tempDir, 'config.json'), '{"secret":true}', 'utf-8');
+
+    const service = new LocalVaultService(tempDir);
+    const { tree } = await service.listTree();
+
+    const txtNode = tree.find((n) => n.path === 'gunluk.txt');
+    assert.ok(txtNode, 'Existing .txt file must appear in vault tree');
+    assert.equal(txtNode.title, 'gunluk');
+    assert.equal(txtNode.excerpt, 'Sabah yapılacaklar');
+    assert.equal(
+      tree.some((n) => n.name === 'config.json'),
+      false,
+      'Non-note .json files must not appear in tree',
+    );
+
+    // Read .txt file and confirm UTF-8 BOM is stripped
+    const doc = await service.readNote('gunluk.txt');
+    assert.equal(doc.title, 'gunluk');
+    assert.equal(doc.name, 'gunluk.txt');
+    assert.equal(doc.content.startsWith('Sabah yapılacaklar'), true);
+
+    // Edit & write back to .txt file
+    await service.writeNote('gunluk.txt', 'Güncel düz metin içeriği\nÖzel anahtar: kargocu');
+    const updated = await service.readNote('gunluk.txt');
+    assert.ok(updated.content.includes('kargocu'));
+
+    // Full-text search finds .txt files
+    const hits = await service.searchVault('kargocu');
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0].path, 'gunluk.txt');
+
+    // Create a new .txt file and test collision deduplication preserves .txt
+    const created1 = await service.createNote('', 'notlarim.txt');
+    const created2 = await service.createNote('', 'notlarim.txt');
+    assert.equal(created1.path, 'notlarim.txt');
+    assert.equal(created1.content, '');
+    assert.equal(created2.path, 'notlarim 2.txt');
+
+    // Renaming a .txt file without typing extension preserves .txt
+    const renamed = await service.renameEntry('gunluk.txt', 'Gunluk Arsiv');
+    assert.equal(renamed.path, 'Gunluk Arsiv.txt');
+    assert.equal(renamed.title, 'Gunluk Arsiv');
+
+    // Blocking unsupported files and root rename
+    await assert.rejects(() => service.readNote('config.json'));
+    await assert.rejects(() => service.writeNote('config.json', '{}'));
+    await assert.rejects(() => service.renameEntry('', 'yeni'));
+    assert.throws(() => service.resolveAssetFilePath('not.txt'));
   } finally {
     await fs.rm(tempDir, { recursive: true, force: true });
   }

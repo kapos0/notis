@@ -4,7 +4,9 @@ import type { NoteDocument, SearchHit, VaultAsset, VaultMeta, VaultNode, Workspa
 
 const META_FILE_NAME = '.notis-meta.json';
 export const ASSETS_FOLDER_NAME = 'assets';
+export const SUPPORTED_NOTE_EXTENSIONS = new Set(['.md', '.txt']);
 const ALLOWED_IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.avif']);
+const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 const IGNORED_NAMES = new Set([
   META_FILE_NAME,
   ASSETS_FOLDER_NAME,
@@ -24,20 +26,20 @@ const SEED_NOTES: Array<{ relativePath: string; content: string }> = [
     relativePath: 'Hoş Geldiniz.md',
     content: `# Notis'e Hoş Geldiniz
 
-Notis, tamamen **yerel** çalışan, hiçbir hesap veya bulut bağlantısı gerektirmeyen sade bir Markdown not defteridir. Yazdığınız her not, seçtiğiniz klasörde saf \`.md\` dosyası olarak saklanır.
+Notis, tamamen **yerel** çalışan, hiçbir hesap veya bulut bağlantısı gerektirmeyen sade bir Markdown ve düz metin not defteridir. Yazdığınız her not, seçtiğiniz klasörde saf \`.md\` veya \`.txt\` dosyası olarak saklanır.
 
 ## Temel İlkeler
 
-- **Tam sahiplik**: Tüm verileriniz doğrudan cihazınızda, standart Markdown dosyalarında durur.
-- **Modüler çalışma alanı**: Sol dosya gezgini, sağ içindekiler paneli ve biçimlendirme çubuğu tek tıkla açılıp kapatılabilir.
-- **Yazma, Bölünmüş ve Okuyucu modları**: Yazarken ham Markdown hızından, okurken kitap rahatlığından yararlanın.
+- **Tam sahiplik**: Tüm verileriniz doğrudan cihazınızda, standart Markdown (\`.md\`) ve düz metin (\`.txt\`) dosyalarında durur.
+- **Modüler ve boyutlandırılabilir çalışma alanı**: Sol dosya gezgini, sağ içindekiler paneli ve bölünmüş görünüm kenarlarından sürüklenerek boyutlandırılabilir ve tek tıkla açılıp kapatılabilir.
+- **Yazma, Bölünmüş ve Okuyucu modları**: Yazarken ham metin hızından, okurken kitap rahatlığından yararlanın.
 
 ## Hızlı Başlangıç Görevleri
 
 - [x] Yerel kasa klasörünü başlat
 - [ ] Üst çubuktan **Okuyucu** ve **Bölünmüş** modları dene
-- [ ] Sol veya sağ paneli kapatarak **Odak Modu**nu test et
-- [ ] Yeni bir not oluşturup klasörlere düzenle
+- [ ] Panel kenarlarını sürükleyerek çalışma alanını kendine göre ayarla
+- [ ] Yeni bir \`.md\` veya \`.txt\` notu oluşturup klasörlere düzenle
 
 ## İlgili Notlar
 
@@ -54,7 +56,7 @@ Notis, klavye odaklı hızlı yazım için tasarlanmıştır.
 
 | Kısayol | İşlev |
 | --- | --- |
-| \`Ctrl/Cmd + N\` | Yeni Markdown notu oluştur |
+| \`Ctrl/Cmd + N\` | Yeni not oluştur (\`.md\` / \`.txt\`) |
 | \`Ctrl/Cmd + K\` | Hızlı arama ve komut paleti |
 | \`Ctrl/Cmd + \\\\\` | Sol dosya panelini aç / kapat |
 | \`Ctrl/Cmd + I\` | Sağ içindekiler panelini aç / kapat |
@@ -66,10 +68,10 @@ Notis, klavye odaklı hızlı yazım için tasarlanmıştır.
 > İyi bir not aracı düşüncenin önüne geçmez; sadece saf metni güvenle saklar.
 
 \`\`\`ts
-// Tüm notlar yerel diskte UTF-8 Markdown olarak tutulur
+// Tüm notlar yerel diskte UTF-8 (.md / .txt) olarak tutulur
 export interface LocalNote {
   path: string;
-  format: 'markdown';
+  format: 'markdown' | 'text';
   offline: true;
 }
 \`\`\`
@@ -88,14 +90,14 @@ Yerel masaüstü deneyimini hızlı ve sade tutmak için planlanan adımlar.
 ## Mimari Kararlar
 
 1. **Sıfır telemetri ve sıfır bulut**: Uygulama internet bağlantısı olmadan eksiksiz çalışır.
-2. **Düz dosya yapısı**: Her klasör gerçek bir işletim sistemi klasörüdür; her not gerçek bir \`.md\` dosyasıdır.
+2. **Düz dosya yapısı**: Her klasör gerçek bir işletim sistemi klasörüdür; her not gerçek bir \`.md\` veya \`.txt\` dosyasıdır.
 3. **Electron odaklı üretim paketi**: Üretim derlemesinde tarayıcı kodları dışlanır ve yalnızca Electron IPC köprüsü paketlenir.
 
 ## Sürüm Kontrol Listesi
 
-- [x] Yerel kasa okuma ve otomatik kaydetme
+- [x] Yerel kasa okuma ve otomatik kaydetme (\`.md\` ve \`.txt\`)
 - [x] Yazma, Bölünmüş ve Okuyucu modları
-- [x] Açılıp kapatılabilir modüler paneller
+- [x] Boyutlandırılabilir ve açılıp kapatılabilir modüler paneller
 - [ ] PDF ve düz HTML dışa aktarım şablonları
 
 İlgili not: [[Hoş Geldiniz]]
@@ -117,14 +119,36 @@ export function sanitizeEntryName(rawName: string): string {
   return cleaned;
 }
 
-export function ensureMarkdownExtension(name: string): string {
+export function isSupportedNoteFile(fileNameOrPath: string): boolean {
+  const ext = path.extname(fileNameOrPath).toLowerCase();
+  return SUPPORTED_NOTE_EXTENSIONS.has(ext);
+}
+
+export function getNoteExtension(fileNameOrPath: string): '.md' | '.txt' {
+  return path.extname(fileNameOrPath).toLowerCase() === '.txt' ? '.txt' : '.md';
+}
+
+export function ensureNoteExtension(name: string, defaultExt: '.md' | '.txt' = '.md'): string {
   const clean = sanitizeEntryName(name);
-  if (!clean) return 'Adsız Not.md';
-  return clean.toLowerCase().endsWith('.md') ? clean : `${clean}.md`;
+  if (!clean) return `Adsız Not${defaultExt}`;
+  if (isSupportedNoteFile(clean)) return clean;
+  return `${clean}${defaultExt}`;
+}
+
+export function ensureMarkdownExtension(name: string): string {
+  return ensureNoteExtension(name, '.md');
+}
+
+export function stripNoteExtension(fileName: string): string {
+  return fileName.replace(/\.(md|txt)$/i, '');
 }
 
 export function stripMarkdownExtension(fileName: string): string {
-  return fileName.replace(/\.md$/i, '');
+  return stripNoteExtension(fileName);
+}
+
+export function stripUtf8Bom(text: string): string {
+  return text.startsWith('\uFEFF') ? text.slice(1) : text;
 }
 
 export function resolveSafePath(vaultRoot: string, relativePath: string): string {
@@ -138,7 +162,7 @@ export function resolveSafePath(vaultRoot: string, relativePath: string): string
 }
 
 function extractExcerpt(content: string): string {
-  const lines = content.split(/\r?\n/);
+  const lines = stripUtf8Bom(content).split(/\r?\n/);
   for (const line of lines) {
     const trimmed = line.trim();
     if (!trimmed) continue;
@@ -227,29 +251,41 @@ export class LocalVaultService {
       const absPath = path.join(absDir, dirent.name);
 
       if (dirent.isDirectory()) {
-        const stat = await fs.stat(absPath);
-        const children = await this.walkDirectory(relPath, pinnedSet);
-        nodes.push({
-          type: 'folder',
-          path: relPath,
-          name: dirent.name,
-          title: dirent.name,
-          updatedAt: stat.mtimeMs,
-          size: 0,
-          children,
-        });
-      } else if (dirent.isFile() && dirent.name.toLowerCase().endsWith('.md')) {
-        const [stat, content] = await Promise.all([fs.stat(absPath), fs.readFile(absPath, 'utf-8')]);
-        nodes.push({
-          type: 'file',
-          path: relPath,
-          name: dirent.name,
-          title: stripMarkdownExtension(dirent.name),
-          updatedAt: stat.mtimeMs,
-          size: stat.size,
-          pinned: pinnedSet.has(relPath),
-          excerpt: extractExcerpt(content),
-        });
+        try {
+          const stat = await fs.stat(absPath);
+          const children = await this.walkDirectory(relPath, pinnedSet);
+          nodes.push({
+            type: 'folder',
+            path: relPath,
+            name: dirent.name,
+            title: dirent.name,
+            updatedAt: stat.mtimeMs,
+            size: 0,
+            children,
+          });
+        } catch {
+          // Skip unreadable or transiently missing folders
+        }
+      } else if (dirent.isFile() && isSupportedNoteFile(dirent.name)) {
+        try {
+          const [stat, rawContent] = await Promise.all([
+            fs.stat(absPath),
+            fs.readFile(absPath, 'utf-8'),
+          ]);
+          const content = stripUtf8Bom(rawContent);
+          nodes.push({
+            type: 'file',
+            path: relPath,
+            name: dirent.name,
+            title: stripNoteExtension(dirent.name),
+            updatedAt: stat.mtimeMs,
+            size: stat.size,
+            pinned: pinnedSet.has(relPath),
+            excerpt: extractExcerpt(content),
+          });
+        } catch {
+          // Skip unreadable or locked files without breaking the entire vault tree
+        }
       }
     }
 
@@ -263,8 +299,11 @@ export class LocalVaultService {
 
   async readNote(relativePath: string): Promise<NoteDocument> {
     const normalized = normalizeRelativePath(relativePath);
+    if (!normalized || !isSupportedNoteFile(normalized)) {
+      throw new Error('Yalnızca .md ve .txt uzantılı not dosyaları okunabilir.');
+    }
     const fullPath = resolveSafePath(this.vaultRoot, normalized);
-    const [stat, content, meta] = await Promise.all([
+    const [stat, rawContent, meta] = await Promise.all([
       fs.stat(fullPath),
       fs.readFile(fullPath, 'utf-8'),
       this.readMeta(),
@@ -273,8 +312,8 @@ export class LocalVaultService {
     return {
       path: normalized,
       name,
-      title: stripMarkdownExtension(name),
-      content,
+      title: stripNoteExtension(name),
+      content: stripUtf8Bom(rawContent),
       updatedAt: stat.mtimeMs,
       size: stat.size,
       pinned: meta.pinnedPaths.includes(normalized),
@@ -283,8 +322,8 @@ export class LocalVaultService {
 
   async writeNote(relativePath: string, content: string): Promise<{ updatedAt: number; size: number }> {
     const normalized = normalizeRelativePath(relativePath);
-    if (!normalized.toLowerCase().endsWith('.md')) {
-      throw new Error('Yalnızca .md uzantılı dosyalar yazılabilir.');
+    if (!normalized || !isSupportedNoteFile(normalized)) {
+      throw new Error('Yalnızca .md ve .txt uzantılı dosyalar yazılabilir.');
     }
     const fullPath = resolveSafePath(this.vaultRoot, normalized);
     await fs.mkdir(path.dirname(fullPath), { recursive: true });
@@ -296,8 +335,9 @@ export class LocalVaultService {
   async createNote(folderPath: string, rawTitle: string, initialContent?: string): Promise<NoteDocument> {
     await this.ensureInitialized();
     const cleanFolder = normalizeRelativePath(folderPath);
-    const baseFileName = ensureMarkdownExtension(rawTitle);
-    const baseTitle = stripMarkdownExtension(baseFileName);
+    const baseFileName = ensureNoteExtension(rawTitle, '.md');
+    const ext = getNoteExtension(baseFileName);
+    const baseTitle = stripNoteExtension(baseFileName);
 
     let candidateName = baseFileName;
     let counter = 2;
@@ -306,11 +346,12 @@ export class LocalVaultService {
       const candidateFull = resolveSafePath(this.vaultRoot, candidateRel);
       try {
         await fs.access(candidateFull);
-        candidateName = `${baseTitle} ${counter}.md`;
+        candidateName = `${baseTitle} ${counter}${ext}`;
         counter += 1;
       } catch {
-        const finalTitle = stripMarkdownExtension(candidateName);
-        const body = initialContent ?? `# ${finalTitle}\n\n`;
+        const finalTitle = stripNoteExtension(candidateName);
+        const defaultBody = ext === '.txt' ? '' : `# ${finalTitle}\n\n`;
+        const body = initialContent ?? defaultBody;
         await fs.mkdir(path.dirname(candidateFull), { recursive: true });
         await fs.writeFile(candidateFull, body, 'utf-8');
         return this.readNote(candidateRel);
@@ -333,12 +374,16 @@ export class LocalVaultService {
 
   async renameEntry(oldRelativePath: string, rawNewName: string): Promise<{ path: string; name: string; title: string }> {
     const oldNorm = normalizeRelativePath(oldRelativePath);
+    if (!oldNorm) {
+      throw new Error('Kök kasa klasörü yeniden adlandırılamaz.');
+    }
     const oldFull = resolveSafePath(this.vaultRoot, oldNorm);
     const stat = await fs.stat(oldFull);
 
+    const existingExt = stat.isDirectory() ? '.md' : getNoteExtension(oldNorm);
     const newFileName = stat.isDirectory()
       ? sanitizeEntryName(rawNewName)
-      : ensureMarkdownExtension(rawNewName);
+      : ensureNoteExtension(rawNewName, existingExt);
 
     if (!newFileName) {
       throw new Error('Geçerli bir ad girilmelidir.');
@@ -349,18 +394,21 @@ export class LocalVaultService {
     const newFull = resolveSafePath(this.vaultRoot, newRel);
 
     if (oldFull !== newFull) {
-      try {
-        await fs.access(newFull);
-        throw new Error('Aynı isimde bir dosya veya klasör zaten var.');
-      } catch (err) {
-        if (err instanceof Error && err.message.includes('zaten var')) {
-          throw err;
+      const isCaseOnlyRename = oldFull.toLowerCase() === newFull.toLowerCase();
+      if (!isCaseOnlyRename) {
+        try {
+          await fs.access(newFull);
+          throw new Error('Aynı isimde bir dosya veya klasör zaten var.');
+        } catch (err) {
+          if (err instanceof Error && err.message.includes('zaten var')) {
+            throw err;
+          }
         }
       }
       await fs.rename(oldFull, newFull);
     }
 
-    // Update pinned paths if affected
+    // Update pinned paths & activeNotePath if affected
     const meta = await this.readMeta();
     let changed = false;
     const updatedPinned = meta.pinnedPaths.map((p) => {
@@ -375,6 +423,18 @@ export class LocalVaultService {
       return p;
     });
 
+    if (meta.layout.activeNotePath === oldNorm) {
+      meta.layout.activeNotePath = newRel;
+      changed = true;
+    } else if (
+      stat.isDirectory() &&
+      typeof meta.layout.activeNotePath === 'string' &&
+      meta.layout.activeNotePath.startsWith(`${oldNorm}/`)
+    ) {
+      meta.layout.activeNotePath = `${newRel}${meta.layout.activeNotePath.slice(oldNorm.length)}`;
+      changed = true;
+    }
+
     if (changed) {
       meta.pinnedPaths = updatedPinned;
       await this.writeMeta(meta);
@@ -383,7 +443,7 @@ export class LocalVaultService {
     return {
       path: newRel,
       name: newFileName,
-      title: stat.isDirectory() ? newFileName : stripMarkdownExtension(newFileName),
+      title: stat.isDirectory() ? newFileName : stripNoteExtension(newFileName),
     };
   }
 
@@ -442,37 +502,41 @@ export class LocalVaultService {
 
     const hits: SearchHit[] = [];
     for (const file of files) {
-      const fullPath = resolveSafePath(this.vaultRoot, file.path);
-      const content = await fs.readFile(fullPath, 'utf-8');
-      const titleLower = file.title.toLocaleLowerCase('tr');
-      const contentLower = content.toLocaleLowerCase('tr');
+      try {
+        const fullPath = resolveSafePath(this.vaultRoot, file.path);
+        const content = stripUtf8Bom(await fs.readFile(fullPath, 'utf-8'));
+        const titleLower = file.title.toLocaleLowerCase('tr');
+        const contentLower = content.toLocaleLowerCase('tr');
 
-      let matches = 0;
-      if (titleLower.includes(trimmed)) matches += 3;
+        let matches = 0;
+        if (titleLower.includes(trimmed)) matches += 3;
 
-      let idx = contentLower.indexOf(trimmed);
-      const firstIdx = idx;
-      while (idx !== -1) {
-        matches += 1;
-        idx = contentLower.indexOf(trimmed, idx + trimmed.length);
-      }
-
-      if (matches > 0) {
-        let snippet = file.excerpt ?? '';
-        if (firstIdx !== -1) {
-          const start = Math.max(0, firstIdx - 40);
-          const end = Math.min(content.length, firstIdx + trimmed.length + 70);
-          const rawSlice = content.slice(start, end).replace(/\s+/g, ' ').trim();
-          snippet = `${start > 0 ? '…' : ''}${rawSlice}${end < content.length ? '…' : ''}`;
+        let idx = contentLower.indexOf(trimmed);
+        const firstIdx = idx;
+        while (idx !== -1) {
+          matches += 1;
+          idx = contentLower.indexOf(trimmed, idx + trimmed.length);
         }
-        const dir = path.posix.dirname(file.path);
-        hits.push({
-          path: file.path,
-          title: file.title,
-          folder: dir === '.' ? '' : dir,
-          snippet,
-          matches,
-        });
+
+        if (matches > 0) {
+          let snippet = file.excerpt ?? '';
+          if (firstIdx !== -1) {
+            const start = Math.max(0, firstIdx - 40);
+            const end = Math.min(content.length, firstIdx + trimmed.length + 70);
+            const rawSlice = content.slice(start, end).replace(/\s+/g, ' ').trim();
+            snippet = `${start > 0 ? '…' : ''}${rawSlice}${end < content.length ? '…' : ''}`;
+          }
+          const dir = path.posix.dirname(file.path);
+          hits.push({
+            path: file.path,
+            title: file.title,
+            folder: dir === '.' ? '' : dir,
+            snippet,
+            matches,
+          });
+        }
+      } catch {
+        // Ignore files that disappeared or cannot be read during search
       }
     }
 
@@ -502,6 +566,9 @@ export class LocalVaultService {
     const buffer = Buffer.from(cleanBase64, 'base64');
     if (buffer.length === 0) {
       throw new Error('Geçersiz veya boş resim verisi.');
+    }
+    if (buffer.length > MAX_IMAGE_BYTES) {
+      throw new Error('Görsel boyutu 25 MB sınırını aşıyor.');
     }
 
     let candidateName = `${safeBase}${ext}`;
@@ -558,7 +625,8 @@ export class LocalVaultService {
 
   resolveAssetFilePath(fileName: string): string {
     const safeName = path.basename(fileName);
-    if (!safeName || safeName !== fileName) {
+    const ext = path.extname(safeName).toLowerCase();
+    if (!safeName || safeName !== fileName || !ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
       throw new Error('Geçersiz görsel dosya adı.');
     }
     return resolveSafePath(this.vaultRoot, `${ASSETS_FOLDER_NAME}/${safeName}`);

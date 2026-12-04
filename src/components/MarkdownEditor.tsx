@@ -26,10 +26,12 @@ import { applyMarkdownFormat, insertImageMarkdown, type FormatAction } from '../
 
 interface MarkdownEditorProps {
   content: string;
+  isPlainText?: boolean;
   editorFont: EditorFont;
   showFormattingToolbar: boolean;
   showLineNumbers: boolean;
   isSplit: boolean;
+  splitWidthPercent?: number;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   onChange: (nextContent: string) => void;
   onCursorChange: (line: number, column: number) => void;
@@ -38,9 +40,15 @@ interface MarkdownEditorProps {
 }
 
 const FONT_CLASS_MAP: Record<EditorFont, string> = {
-  mono: 'font-code text-[14px] leading-[1.75]',
-  sans: 'font-ui text-[15px] leading-[1.75]',
-  serif: 'font-editorial text-[17px] leading-[1.78]',
+  mono: 'font-code text-[14px] leading-[24.5px]',
+  sans: 'font-ui text-[15px] leading-[26.25px]',
+  serif: 'font-editorial text-[17px] leading-[30.25px]',
+};
+
+const LINE_HEIGHT_CLASS_MAP: Record<EditorFont, string> = {
+  mono: 'leading-[24.5px]',
+  sans: 'leading-[26.25px]',
+  serif: 'leading-[30.25px]',
 };
 
 type ToolbarGroup = Array<{
@@ -83,10 +91,12 @@ const TOOLBAR_GROUPS: ToolbarGroup[] = [
 
 export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   content,
+  isPlainText = false,
   editorFont,
   showFormattingToolbar,
   showLineNumbers,
   isSplit,
+  splitWidthPercent,
   textareaRef,
   onChange,
   onCursorChange,
@@ -94,6 +104,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   onPickNativeImage,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const lineNumbersRef = useRef<HTMLDivElement>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
 
   const lineCount = useMemo(() => Math.max(1, content.split('\n').length), [content]);
@@ -219,8 +230,10 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
 
   return (
     <div
-      className={`flex h-full min-h-0 min-w-0 flex-1 basis-0 flex-col bg-[#FFFFFF] dark:bg-[#121316] ${
-        isSplit ? 'border-r border-[#E6E3DC] dark:border-[#262932]' : ''
+      data-testid="markdown-editor"
+      style={isSplit && typeof splitWidthPercent === 'number' ? { flexBasis: `${splitWidthPercent}%` } : undefined}
+      className={`flex h-full min-h-0 min-w-0 flex-col bg-[#FFFFFF] dark:bg-[#121316] ${
+        isSplit && typeof splitWidthPercent === 'number' ? 'shrink-0 grow-0' : 'flex-1 basis-0'
       }`}
     >
       {/* Hidden local file input for image uploads into centralized assets/ folder */}
@@ -233,8 +246,8 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
         className="hidden"
       />
 
-      {/* Complete Modular Markdown Formatting Toolbar */}
-      {showFormattingToolbar && (
+      {/* Complete Modular Markdown Formatting Toolbar (Markdown files only) */}
+      {!isPlainText && showFormattingToolbar && (
         <div
           role="toolbar"
           aria-label="Markdown biçimlendirme çubuğu"
@@ -294,11 +307,12 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
         >
           {showLineNumbers && (
             <div
+              ref={lineNumbersRef}
               aria-hidden="true"
-              className="font-code hidden shrink-0 select-none border-r border-[#F0EDE6] py-8 pr-3 pl-4 text-right text-xs leading-[1.75] tabular-nums text-[#B0AAA0] sm:block dark:border-[#1E2129] dark:text-[#515564]"
+              className="font-code hidden h-full shrink-0 overflow-hidden select-none border-r border-[#F0EDE6] py-8 pr-3 pl-4 text-right text-xs tabular-nums text-[#B0AAA0] sm:block dark:border-[#1E2129] dark:text-[#515564]"
             >
               {Array.from({ length: lineCount }, (_, idx) => (
-                <div key={idx} className="leading-[24.5px]">
+                <div key={idx} className={LINE_HEIGHT_CLASS_MAP[editorFont]}>
                   {idx + 1}
                 </div>
               ))}
@@ -308,17 +322,31 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
           <textarea
             ref={textareaRef}
             value={content}
-            aria-label="Markdown not düzenleyici"
-            placeholder="Markdown ile yazmaya başlayın… (Görsel eklemek için yapıştırabilir veya sürükleyip bırakabilirsiniz)"
+            aria-label={isPlainText ? 'Düz metin not düzenleyici' : 'Markdown not düzenleyici'}
+            placeholder={
+              isPlainText
+                ? 'Düz metin (.txt) belgenizi yazmaya başlayın…'
+                : 'Markdown ile yazmaya başlayın… (Görsel eklemek için yapıştırabilir veya sürükleyip bırakabilirsiniz)'
+            }
             spellCheck
             onChange={(e) => {
               onChange(e.target.value);
               updateCursorMetrics(e.target);
             }}
+            onScroll={(e) => {
+              if (lineNumbersRef.current) {
+                lineNumbersRef.current.scrollTop = e.currentTarget.scrollTop;
+              }
+            }}
             onClick={(e) => updateCursorMetrics(e.currentTarget)}
             onKeyUp={(e) => updateCursorMetrics(e.currentTarget)}
             onKeyDown={handleKeyDown}
             onPaste={(e) => void handlePaste(e)}
+            onDragOver={(e) => {
+              if (e.dataTransfer?.types.includes('Files')) {
+                e.preventDefault();
+              }
+            }}
             onDrop={(e) => void handleDrop(e)}
             className={`h-full w-full flex-1 resize-none bg-transparent px-6 py-8 text-[#1A1918] placeholder-[#A8A298] outline-none sm:px-10 dark:text-[#ECEAE4] dark:placeholder-[#575A66] ${FONT_CLASS_MAP[editorFont]}`}
           />

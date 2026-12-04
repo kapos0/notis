@@ -9,9 +9,9 @@ import {
   Search,
   Zap,
 } from 'lucide-react';
-import type { VaultAsset, VaultNode } from '../types/notis';
+import type { NoteDocument, VaultAsset, VaultNode } from '../types/notis';
 import { resolveVaultAssetUrl } from '../services/vaultClient';
-import { flattenFiles, formatBytes, formatRelativeDateTr } from '../utils/vaultTree';
+import { flattenFiles, formatBytes, formatRelativeDateTr, getNoteExtension } from '../utils/vaultTree';
 
 interface HomeScreenProps {
   vaultName: string;
@@ -20,7 +20,7 @@ interface HomeScreenProps {
   refreshing: boolean;
   onRefreshVault: () => void;
   onOpenNote: (relativePath: string) => void;
-  onQuickSaveNote: (title: string, body: string, openAfter: boolean) => Promise<void>;
+  onQuickSaveNote: (title: string, body: string, openAfter: boolean) => Promise<NoteDocument | void>;
   onRequestNewNote: () => void;
   onTogglePin: (relativePath: string) => void;
 }
@@ -91,15 +91,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         minute: '2-digit',
       }).format(new Date());
       const resolvedTitle = titleTrim || `Hızlı Not — ${nowLabel}`;
-      const markdownBody = bodyTrim
-        ? `# ${resolvedTitle}\n\n${bodyTrim}\n`
-        : `# ${resolvedTitle}\n\n`;
+      const isTxtTitle = resolvedTitle.toLowerCase().endsWith('.txt');
+      const noteBody = isTxtTitle
+        ? bodyTrim
+        : bodyTrim
+          ? `# ${resolvedTitle.replace(/\.md$/i, '')}\n\n${bodyTrim}\n`
+          : `# ${resolvedTitle.replace(/\.md$/i, '')}\n\n`;
 
-      await onQuickSaveNote(resolvedTitle, markdownBody, openAfter);
+      const created = await onQuickSaveNote(resolvedTitle, noteBody, openAfter);
       setQuickTitle('');
       setQuickBody('');
       if (!openAfter) {
-        setQuickNotice(`"${resolvedTitle}.md" yerel kasaya kaydedildi.`);
+        const createdName = created?.name ?? (isTxtTitle ? resolvedTitle : `${resolvedTitle}.md`);
+        setQuickNotice(`"${createdName}" yerel kasaya kaydedildi.`);
       }
     } catch (err) {
       setQuickError(err instanceof Error ? err.message : 'Hızlı not kaydedilemedi.');
@@ -110,6 +114,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const renderNoteCard = (node: VaultNode) => {
     const folder = node.path.includes('/') ? node.path.slice(0, node.path.lastIndexOf('/')) : vaultName;
+    const ext = getNoteExtension(node.name);
     return (
       <div
         key={node.path}
@@ -125,7 +130,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {node.title}
             </h3>
             <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#5C5852] dark:text-[#A39F96]">
-              {node.excerpt || 'Boş Markdown notu'}
+              {node.excerpt || 'Boş not'}
             </p>
           </button>
 
@@ -146,6 +151,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
         <div className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-[#F0EDE6] pt-2.5 text-[11px] text-[#8A857D] dark:border-[#22252E] dark:text-[#7D7A73]">
           <span className="truncate">{folder}</span>
+          <span aria-hidden="true">·</span>
+          <span className="font-code">{ext}</span>
           <span aria-hidden="true">·</span>
           <span className="font-code tabular-nums">{formatRelativeDateTr(node.updatedAt)}</span>
         </div>
@@ -257,7 +264,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] text-[#8A857D] dark:text-[#7D7A73]">
-              Not doğrudan cihazdaki kasaya <span className="font-code">.md</span> dosyası olarak yazılır.
+              Not doğrudan cihazdaki kasaya <span className="font-code">.md</span> veya <span className="font-code">.txt</span> dosyası olarak yazılır.
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -315,7 +322,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           {sortedRecent.length === 0 ? (
             <div className="rounded-lg border border-[#E6E3DC] bg-white px-6 py-10 text-center text-xs text-[#8A857D] dark:border-[#262932] dark:bg-[#181A1F] dark:text-[#7D7A73]">
               <FileText className="mx-auto mb-2 h-6 w-6 opacity-60" />
-              <p>Görüntülenecek Markdown notu bulunamadı.</p>
+              <p>Görüntülenecek not bulunamadı.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">

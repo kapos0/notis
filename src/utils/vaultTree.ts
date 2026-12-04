@@ -37,14 +37,40 @@ export function filterVaultTree(nodes: VaultNode[], query: string): VaultNode[] 
   return filtered;
 }
 
+export type NoteExtension = '.md' | '.txt';
+
+export function getNoteExtension(fileNameOrPath: string): NoteExtension {
+  return fileNameOrPath.toLowerCase().endsWith('.txt') ? '.txt' : '.md';
+}
+
+export function isPlainTextNote(fileNameOrPath: string): boolean {
+  return fileNameOrPath.toLowerCase().endsWith('.txt');
+}
+
 export function findNoteByWikiTarget(nodes: VaultNode[], target: string): VaultNode | null {
-  const normalized = target.trim().replace(/\.md$/i, '').toLocaleLowerCase('tr');
+  const normalized = target.trim().replace(/\.(md|txt)$/i, '').toLocaleLowerCase('tr');
   const files = flattenFiles(nodes);
   return (
     files.find((f) => f.title.toLocaleLowerCase('tr') === normalized) ??
-    files.find((f) => f.path.replace(/\.md$/i, '').toLocaleLowerCase('tr') === normalized) ??
+    files.find((f) => f.path.replace(/\.(md|txt)$/i, '').toLocaleLowerCase('tr') === normalized) ??
     null
   );
+}
+
+export function updateFileNodeInTree(
+  nodes: VaultNode[],
+  targetPath: string,
+  patch: Partial<Pick<VaultNode, 'updatedAt' | 'size' | 'excerpt' | 'pinned'>>,
+): VaultNode[] {
+  return nodes.map((node) => {
+    if (node.type === 'file' && node.path === targetPath) {
+      return { ...node, ...patch };
+    }
+    if (node.type === 'folder' && node.children) {
+      return { ...node, children: updateFileNodeInTree(node.children, targetPath, patch) };
+    }
+    return node;
+  });
 }
 
 export function formatBytes(bytes: number): string {

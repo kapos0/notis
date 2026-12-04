@@ -452,11 +452,89 @@ function escapeHtmlAttr(value: string): string {
     .replace(/>/g, '&gt;');
 }
 
+function escapeHtmlText(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export function extractNoteExcerpt(content: string): string {
+  const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith('#') || trimmed.startsWith('```') || trimmed.startsWith('---')) continue;
+    const plain = trimmed
+      .replace(/^[-*+]\s+\[[ xX]\]\s+/, '')
+      .replace(/^[-*+]\s+/, '')
+      .replace(/^>\s*/, '')
+      .replace(/\*\*(.*?)\*\*/g, '$1')
+      .replace(/\*(.*?)\*/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\[\[([^\]]+)\]\]/g, '$1');
+    if (plain.length > 0) {
+      return plain.length > 96 ? `${plain.slice(0, 96).trimEnd()}…` : plain;
+    }
+  }
+  return 'Boş not';
+}
+
 export interface RenderMarkdownOptions {
   resolveAssetUrl?: (href: string) => string;
   highlightQuery?: string;
   highlightCaseSensitive?: boolean;
   activeHighlightIndex?: number;
+}
+
+const SAFE_DOMPURIFY_URI_REGEX =
+  /^(?:(?:https?|mailto|notis-asset):|data:image\/(?:png|jpe?g|gif|webp|avif);base64,|#|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i;
+
+const DOMPURIFY_CONFIG = {
+  ADD_TAGS: ['button', 'input', 'mark', 'figure', 'figcaption'],
+  FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form'],
+  ADD_ATTR: [
+    'data-task-index',
+    'data-wikilink',
+    'data-search-hit',
+    'checked',
+    'type',
+    'target',
+    'rel',
+    'aria-label',
+    'id',
+    'referrerpolicy',
+    'loading',
+  ],
+  ALLOWED_URI_REGEXP: SAFE_DOMPURIFY_URI_REGEX,
+};
+
+export function renderPlainTextToHtml(
+  text: string,
+  options: Pick<
+    RenderMarkdownOptions,
+    'highlightQuery' | 'highlightCaseSensitive' | 'activeHighlightIndex'
+  > = {},
+): string {
+  const normalized = text.replace(/^\uFEFF/, '');
+  if (!normalized.trim()) return '';
+
+  let html = escapeHtmlText(normalized);
+
+  if (options.highlightQuery && options.highlightQuery.trim()) {
+    html = highlightSearchInHtml(
+      html,
+      options.highlightQuery,
+      Boolean(options.highlightCaseSensitive),
+      options.activeHighlightIndex ?? -1,
+    );
+  }
+
+  if (typeof window === 'undefined') {
+    return html;
+  }
+
+  return DOMPurify.sanitize(html, DOMPURIFY_CONFIG);
 }
 
 export function renderMarkdownToHtml(
@@ -501,7 +579,10 @@ export function renderMarkdownToHtml(
       image({ href, title, text }) {
         const rawHref = (href ?? '').trim();
         const isLocalAsset = /^\.?\/?assets\//.test(rawHref);
-        const isAllowedUrl = isLocalAsset || /^https?:\/\//i.test(rawHref) || /^data:image\//i.test(rawHref);
+        const isAllowedUrl =
+          isLocalAsset ||
+          /^https?:\/\//i.test(rawHref) ||
+          /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i.test(rawHref);
         if (!isAllowedUrl) return '';
 
         const resolvedSrc =
@@ -532,23 +613,49 @@ export function renderMarkdownToHtml(
     return rawHtml;
   }
 
-  return DOMPurify.sanitize(rawHtml, {
-    ADD_TAGS: ['button', 'input', 'mark', 'figure', 'figcaption'],
-    ADD_ATTR: [
-      'data-task-index',
-      'data-wikilink',
-      'data-search-hit',
-      'checked',
-      'type',
-      'target',
-      'rel',
-      'aria-label',
-      'id',
-      'referrerpolicy',
-      'loading',
-    ],
-    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|notis-asset|data):|#|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i,
-  });
+  return DOMPurify.sanitize(rawHtml, DOMPURIFY_CONFIG);
+}
+
+function highlightTextSegment(
+  segment: string,
+  query: string,
+  caseSensitive: boolean,
+  activeIndex: number,
+  counterRef: { value: number },
+): string {
+  const needle = caseSensitive ? query : query.toLocaleLowerCase('tr');
+  if (!needle) return segment;
+  const haystack = caseSensitive ? segment : segment.toLocaleLowerCase('tr');
+
+  // Guard against rare length-changing Unicode case folding
+  if (!caseSensitive && haystack.length !== segment.length) {
+    const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escapedQuery, 'gi');
+    return segment.replace(regex, (matched) => {
+      const idx = counterRef.value;
+      counterRef.value += 1;
+      const cls =
+        idx === activeIndex ? 'notis-search-hit notis-search-hit-active' : 'notis-search-hit';
+      return `<mark class="${cls}" data-search-hit="${idx}">${matched}</mark>`;
+    });
+  }
+
+  let out = '';
+  let cursor = 0;
+  let matchIdx = haystack.indexOf(needle, cursor);
+  while (matchIdx !== -1) {
+    out += segment.slice(cursor, matchIdx);
+    const matchedText = segment.slice(matchIdx, matchIdx + needle.length);
+    const idx = counterRef.value;
+    counterRef.value += 1;
+    const cls =
+      idx === activeIndex ? 'notis-search-hit notis-search-hit-active' : 'notis-search-hit';
+    out += `<mark class="${cls}" data-search-hit="${idx}">${matchedText}</mark>`;
+    cursor = matchIdx + needle.length;
+    matchIdx = haystack.indexOf(needle, cursor);
+  }
+  out += segment.slice(cursor);
+  return out;
 }
 
 function highlightSearchInHtml(
@@ -557,20 +664,13 @@ function highlightSearchInHtml(
   caseSensitive: boolean,
   activeIndex: number,
 ): string {
-  const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const regex = new RegExp(escapedQuery, caseSensitive ? 'g' : 'gi');
-  let hitCounter = 0;
+  const counterRef = { value: 0 };
 
   // Replace only inside text segments between HTML tags
   return html.replace(/(<[^>]+>)|([^<]+)/g, (_full, tag: string | undefined, text: string | undefined) => {
     if (tag) return tag;
     if (!text) return '';
-    return text.replace(regex, (matched) => {
-      const idx = hitCounter;
-      hitCounter += 1;
-      const cls = idx === activeIndex ? 'notis-search-hit notis-search-hit-active' : 'notis-search-hit';
-      return `<mark class="${cls}" data-search-hit="${idx}">${matched}</mark>`;
-    });
+    return highlightTextSegment(text, query, caseSensitive, activeIndex, counterRef);
   });
 }
 

@@ -16,9 +16,10 @@ import {
   X,
 } from 'lucide-react';
 import type { SearchHit, VaultInfo, VaultNode } from '../types/notis';
-import { filterVaultTree, flattenFiles } from '../utils/vaultTree';
+import { filterVaultTree, flattenFiles, isPlainTextNote } from '../utils/vaultTree';
 
 interface LeftSidebarProps {
+  width: number;
   vaultInfo: VaultInfo | null;
   tree: VaultNode[];
   activeNotePath: string | null;
@@ -41,6 +42,7 @@ interface LeftSidebarProps {
 }
 
 export const LeftSidebar: React.FC<LeftSidebarProps> = ({
+  width,
   vaultInfo,
   tree,
   activeNotePath,
@@ -137,7 +139,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       );
     }
 
-    const isActive = node.path === activeNotePath;
+    const isActive = !isHomeView && node.path === activeNotePath;
+    const isTxt = isPlainTextNote(node.name);
     return (
       <div
         key={node.path}
@@ -160,6 +163,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             }`}
           />
           <span className={`truncate ${isActive ? 'font-semibold' : 'font-normal'}`}>{node.title}</span>
+          {isTxt && (
+            <span className="font-code shrink-0 text-[10px] text-[#8A857D] dark:text-[#7D7A73]">
+              .txt
+            </span>
+          )}
         </button>
 
         <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
@@ -191,7 +199,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   return (
     <aside
       aria-label="Dosya gezgini"
-      className="flex h-full w-64 shrink-0 flex-col border-r border-[#E6E3DC] bg-[#F3F1EC] select-none dark:border-[#262932] dark:bg-[#181A1F]"
+      data-testid="left-sidebar"
+      style={{ width: `${width}px` }}
+      className="flex h-full shrink-0 flex-col bg-[#F3F1EC] select-none dark:bg-[#181A1F]"
     >
       {/* Brand + Quick Create Actions */}
       <div
@@ -207,7 +217,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             type="button"
             onClick={() => onRequestNewNote('')}
             aria-label="Yeni not oluştur"
-            title="Yeni Markdown notu (Ctrl+N)"
+            title="Yeni not oluştur (Ctrl+N)"
             className="flex h-7 items-center gap-1 whitespace-nowrap rounded-md bg-[#1D4ED8] px-2.5 text-xs font-medium text-white transition-colors hover:bg-[#1E40AF] focus-visible:outline-2 focus-visible:outline-[#1D4ED8] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
           >
             <FilePlus className="h-3.5 w-3.5 shrink-0" />
@@ -341,6 +351,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                     >
                       <Pin className="h-3 w-3 shrink-0 text-[#1D4ED8] dark:text-[#60A5FA]" />
                       <span className="truncate">{file.title}</span>
+                      {isPlainTextNote(file.name) && (
+                        <span className="font-code ml-auto shrink-0 text-[10px] text-[#8A857D] dark:text-[#7D7A73]">
+                          .txt
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -351,7 +366,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             <div className="flex items-center justify-between px-3 pb-1 text-[11px] font-semibold tracking-wide text-[#8A857D] dark:text-[#7D7A73]">
               <span>Dosyalar</span>
               <div className="flex items-center gap-1.5">
-                <span className="font-code tabular-nums">{allFiles.length} .md</span>
+                <span className="font-code tabular-nums">{allFiles.length} not</span>
                 <button
                   type="button"
                   onClick={onRefreshVault}
@@ -367,7 +382,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
             {filteredTree.length === 0 ? (
               <div className="px-3 py-6 text-center text-xs text-[#8A857D] dark:text-[#7D7A73]">
-                <p>Eşleşen Markdown notu bulunamadı.</p>
+                <p>Eşleşen not bulunamadı.</p>
               </div>
             ) : (
               <div>{filteredTree.map((node) => renderNode(node, 0))}</div>

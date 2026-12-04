@@ -347,14 +347,14 @@
   background-color: rgba(250, 204, 21, 0.24);
 }
 
-.notis-prose .notis-search-hit {
+.notis-search-hit {
   background-color: rgba(245, 158, 11, 0.32);
   color: inherit;
   border-radius: 2px;
   padding: 0 1px;
 }
 
-.notis-prose .notis-search-hit-active {
+.notis-search-hit-active {
   background-color: #f59e0b;
   color: #141312;
   outline: 2px solid rgba(245, 158, 11, 0.45);

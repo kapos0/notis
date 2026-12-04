@@ -8,6 +8,7 @@ import { LeftSidebar } from './components/LeftSidebar';
 import { MarkdownEditor } from './components/MarkdownEditor';
 import { MarkdownReader } from './components/MarkdownReader';
 import { DeleteConfirmDialog, NamePromptDialog } from './components/ModalDialogs';
+import { ResizeHandle } from './components/ResizeHandle';
 import { RightSidebar } from './components/RightSidebar';
 import { TopBar } from './components/TopBar';
 import { getVaultClient, isRunningInElectron } from './services/vaultClient';
@@ -24,16 +25,40 @@ import type {
 import {
   computeDocumentStats,
   extractHeadings,
+  extractNoteExcerpt,
   extractWikiLinks,
   findMatchesInText,
   toggleTaskAtIndex,
   type MarkdownHeading,
 } from './utils/markdown';
-import { findNoteByWikiTarget, flattenFiles } from './utils/vaultTree';
+import {
+  clampLeftWidth,
+  clampRightWidth,
+  clampSplitRatio,
+  DEFAULT_LEFT_WIDTH,
+  DEFAULT_RIGHT_WIDTH,
+  DEFAULT_SPLIT_RATIO,
+  MAX_LEFT_WIDTH,
+  MAX_RIGHT_WIDTH,
+  MAX_SPLIT_RATIO,
+  MIN_LEFT_WIDTH,
+  MIN_RIGHT_WIDTH,
+  MIN_SPLIT_RATIO,
+  normalizePaneLayout,
+} from './utils/paneLayout';
+import {
+  findNoteByWikiTarget,
+  flattenFiles,
+  isPlainTextNote,
+  updateFileNodeInTree,
+} from './utils/vaultTree';
 
 const DEFAULT_LAYOUT: WorkspaceLayout = {
   leftSidebarOpen: true,
   rightSidebarOpen: true,
+  leftSidebarWidth: DEFAULT_LEFT_WIDTH,
+  rightSidebarWidth: DEFAULT_RIGHT_WIDTH,
+  splitRatio: DEFAULT_SPLIT_RATIO,
   formattingToolbarOpen: true,
   lineNumbersVisible: false,
   focusMode: false,
@@ -77,8 +102,13 @@ export default function App() {
   }>({ open: false, mode: 'note', targetFolder: '' });
   const [deleteTarget, setDeleteTarget] = useState<VaultNode | null>(null);
 
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280,
+  );
+
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const readerContainerRef = useRef<HTMLDivElement | null>(null);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const layoutTimerRef = useRef<number | null>(null);
   const pendingWriteRef = useRef<{ path: string; content: string } | null>(null);
@@ -89,6 +119,28 @@ export default function App() {
   });
 
   const client = useMemo(() => (electronBlocked ? null : getVaultClient()), [electronBlocked]);
+
+  // Track window resize so sidebars stay clamped inside smaller desktop windows
+  useEffect(() => {
+    const handleWindowResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', handleWindowResize);
+    return () => window.removeEventListener('resize', handleWindowResize);
+  }, []);
+
+  // Prevent Electron/Chromium from navigating away if a file is dropped outside the editor
+  useEffect(() => {
+    const preventFileNav = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('dragover', preventFileNav);
+    window.addEventListener('drop', preventFileNav);
+    return () => {
+      window.removeEventListener('dragover', preventFileNav);
+      window.removeEventListener('drop', preventFileNav);
+    };
+  }, []);
 
   // Sync Tailwind v4 dark class on <html>
   useEffect(() => {
@@ -135,14 +187,37 @@ export default function App() {
           ? { ...prev, content: body, updatedAt: result.updatedAt, size: result.size }
           : prev,
       );
+      setTree((prev) =>
+        updateFileNodeInTree(prev, path, {
+          updatedAt: result.updatedAt,
+          size: result.size,
+          excerpt: extractNoteExcerpt(body),
+        }),
+      );
       setSaveState('saved');
-      const refreshed = await client.listTree();
-      setTree(refreshed.tree);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Not kaydedilemedi.');
       setSaveState('dirty');
     }
   }, [client]);
+
+  // Flush unsaved debounced edits before window close or tab hide
+  useEffect(() => {
+    const flushNow = () => {
+      if (pendingWriteRef.current) {
+        void flushPendingWrite();
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    window.addEventListener('beforeunload', flushNow);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('beforeunload', flushNow);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [flushPendingWrite]);
 
   const openNote = useCallback(
     async (relativePath: string, highlightTerm?: string) => {
@@ -190,9 +265,11 @@ export default function App() {
       setTree(loadedTree);
       setAssets(loadedAssets);
 
+      const paneDims = normalizePaneLayout(meta.layout);
       const mergedLayout: WorkspaceLayout = {
         ...DEFAULT_LAYOUT,
         ...meta.layout,
+        ...paneDims,
       };
       setLayout(mergedLayout);
 
@@ -356,10 +433,10 @@ export default function App() {
   }, [client, searchQuery, tree]);
 
   const handleQuickSaveNote = useCallback(
-    async (title: string, markdownBody: string, openAfter: boolean) => {
+    async (title: string, noteBody: string, openAfter: boolean) => {
       if (!client) return;
       await flushPendingWrite();
-      const created = await client.createNote('', title, markdownBody);
+      const created = await client.createNote('', title, noteBody);
       const { tree: refreshedTree } = await client.listTree();
       setTree(refreshedTree);
       if (openAfter) {
@@ -374,6 +451,7 @@ export default function App() {
         }));
         requestAnimationFrame(() => textareaRef.current?.focus());
       }
+      return created;
     },
     [client, flushPendingWrite, updateLayout],
   );
@@ -749,36 +827,96 @@ export default function App() {
 
   const isMacElectron = vaultInfo?.platform === 'darwin';
   const isHomeView = workspaceView === 'home';
+  const activeIsPlainText = activeNote ? isPlainTextNote(activeNote.name) : false;
+
+  const showRightSidebar = !isHomeView && layout.rightSidebarOpen;
+  const effectiveRightWidth = showRightSidebar
+    ? clampRightWidth(
+        layout.rightSidebarWidth,
+        viewportWidth,
+        layout.leftSidebarOpen ? Math.min(layout.leftSidebarWidth, MIN_LEFT_WIDTH) : 0,
+      )
+    : 0;
+  const effectiveLeftWidth = layout.leftSidebarOpen
+    ? clampLeftWidth(layout.leftSidebarWidth, viewportWidth, effectiveRightWidth)
+    : 0;
+  const effectiveSplitRatio = clampSplitRatio(layout.splitRatio);
+
+  const handleResizeLeftBy = useCallback(
+    (deltaX: number) => {
+      updateLayout((prev) => ({
+        ...prev,
+        leftSidebarWidth: clampLeftWidth(prev.leftSidebarWidth + deltaX, viewportWidth, effectiveRightWidth),
+      }));
+    },
+    [effectiveRightWidth, updateLayout, viewportWidth],
+  );
+
+  const handleResizeRightBy = useCallback(
+    (deltaX: number) => {
+      updateLayout((prev) => ({
+        ...prev,
+        rightSidebarWidth: clampRightWidth(prev.rightSidebarWidth - deltaX, viewportWidth, effectiveLeftWidth),
+      }));
+    },
+    [effectiveLeftWidth, updateLayout, viewportWidth],
+  );
+
+  const handleResizeSplitBy = useCallback(
+    (deltaX: number) => {
+      const containerWidth = splitContainerRef.current?.getBoundingClientRect().width ?? 0;
+      if (containerWidth <= 0) return;
+      const deltaPercent = (deltaX / containerWidth) * 100;
+      updateLayout((prev) => ({
+        ...prev,
+        splitRatio: clampSplitRatio(prev.splitRatio + deltaPercent),
+      }));
+    },
+    [updateLayout],
+  );
 
   return (
     <div className="flex h-full w-full overflow-hidden bg-[#FAF9F6] text-[#1A1918] dark:bg-[#121316] dark:text-[#ECEAE4]">
-      {/* Left Collapsible Sidebar */}
+      {/* Left Collapsible & Resizable Sidebar */}
       {layout.leftSidebarOpen && (
-        <LeftSidebar
-          vaultInfo={vaultInfo}
-          tree={tree}
-          activeNotePath={activeNote?.path ?? null}
-          isHomeView={isHomeView}
-          searchQuery={searchQuery}
-          contentSearchHits={contentSearchHits}
-          searchingContent={searchingContent}
-          isMacElectron={isMacElectron}
-          refreshing={refreshing}
-          onOpenHome={() => void openHomeScreen()}
-          onRefreshVault={() => void refreshVault()}
-          onSearchChange={setSearchQuery}
-          onSelectNote={(p, highlightTerm) => void openNote(p, highlightTerm)}
-          onRequestNewNote={(folderPath) =>
-            setNameDialog({ open: true, mode: 'note', targetFolder: folderPath })
-          }
-          onRequestNewFolder={(parentPath) =>
-            setNameDialog({ open: true, mode: 'folder', targetFolder: parentPath })
-          }
-          onRequestDelete={(node) => setDeleteTarget(node)}
-          onTogglePin={(p) => void handleTogglePin(p)}
-          onSelectVaultFolder={() => void handleSelectVaultFolder()}
-          onRevealVault={handleRevealVault}
-        />
+        <>
+          <LeftSidebar
+            width={effectiveLeftWidth}
+            vaultInfo={vaultInfo}
+            tree={tree}
+            activeNotePath={activeNote?.path ?? null}
+            isHomeView={isHomeView}
+            searchQuery={searchQuery}
+            contentSearchHits={contentSearchHits}
+            searchingContent={searchingContent}
+            isMacElectron={isMacElectron}
+            refreshing={refreshing}
+            onOpenHome={() => void openHomeScreen()}
+            onRefreshVault={() => void refreshVault()}
+            onSearchChange={setSearchQuery}
+            onSelectNote={(p, highlightTerm) => void openNote(p, highlightTerm)}
+            onRequestNewNote={(folderPath) =>
+              setNameDialog({ open: true, mode: 'note', targetFolder: folderPath })
+            }
+            onRequestNewFolder={(parentPath) =>
+              setNameDialog({ open: true, mode: 'folder', targetFolder: parentPath })
+            }
+            onRequestDelete={(node) => setDeleteTarget(node)}
+            onTogglePin={(p) => void handleTogglePin(p)}
+            onSelectVaultFolder={() => void handleSelectVaultFolder()}
+            onRevealVault={handleRevealVault}
+          />
+          <ResizeHandle
+            ariaLabel="Sol panel genişliğini ayarla"
+            testId="resize-left-sidebar"
+            valueNow={effectiveLeftWidth}
+            valueMin={MIN_LEFT_WIDTH}
+            valueMax={MAX_LEFT_WIDTH}
+            onDragDelta={handleResizeLeftBy}
+            onStep={(dir, large) => handleResizeLeftBy(dir * (large ? 32 : 12))}
+            onReset={() => updateLayout({ leftSidebarWidth: DEFAULT_LEFT_WIDTH })}
+          />
+        </>
       )}
 
       {/* Center Workspace Column */}
@@ -893,7 +1031,7 @@ export default function App() {
                 Henüz açık bir not yok
               </h1>
               <p className="mt-1.5 max-w-sm text-sm text-[#5C5852] dark:text-[#A39F96]">
-                Tüm notlarınız cihazınızda düz Markdown (.md) dosyaları olarak saklanır.
+                Tüm notlarınız cihazınızda düz Markdown (.md) veya metin (.txt) dosyaları olarak saklanır.
               </p>
               <button
                 type="button"
@@ -905,14 +1043,16 @@ export default function App() {
               </button>
             </div>
           ) : (
-            <div className="flex min-h-0 flex-1 overflow-hidden">
+            <div ref={splitContainerRef} className="flex min-h-0 flex-1 overflow-hidden">
               {(layout.viewMode === 'write' || layout.viewMode === 'split') && (
                 <MarkdownEditor
                   content={content}
+                  isPlainText={activeIsPlainText}
                   editorFont={layout.editorFont}
                   showFormattingToolbar={layout.formattingToolbarOpen}
                   showLineNumbers={layout.lineNumbersVisible}
                   isSplit={layout.viewMode === 'split'}
+                  splitWidthPercent={layout.viewMode === 'split' ? effectiveSplitRatio : undefined}
                   textareaRef={textareaRef}
                   onChange={handleContentChange}
                   onCursorChange={(line, column) => setCursor({ line, column })}
@@ -921,10 +1061,32 @@ export default function App() {
                 />
               )}
 
+              {layout.viewMode === 'split' && (
+                <ResizeHandle
+                  ariaLabel="Düzenleyici ve okuyucu bölme oranını ayarla"
+                  testId="resize-split-pane"
+                  valueNow={effectiveSplitRatio}
+                  valueMin={MIN_SPLIT_RATIO}
+                  valueMax={MAX_SPLIT_RATIO}
+                  onDragDelta={handleResizeSplitBy}
+                  onStep={(dir, large) =>
+                    updateLayout((prev) => ({
+                      ...prev,
+                      splitRatio: clampSplitRatio(prev.splitRatio + dir * (large ? 5 : 2)),
+                    }))
+                  }
+                  onReset={() => updateLayout({ splitRatio: DEFAULT_SPLIT_RATIO })}
+                />
+              )}
+
               {(layout.viewMode === 'read' || layout.viewMode === 'split') && (
                 <MarkdownReader
                   content={content}
+                  isPlainText={activeIsPlainText}
                   isSplit={layout.viewMode === 'split'}
+                  splitWidthPercent={
+                    layout.viewMode === 'split' ? 100 - effectiveSplitRatio : undefined
+                  }
                   containerRef={readerContainerRef}
                   highlightQuery={inNoteSearchOpen ? inNoteQuery : ''}
                   highlightCaseSensitive={inNoteCaseSensitive}
@@ -944,6 +1106,7 @@ export default function App() {
             cursor={cursor}
             saveState={saveState}
             viewMode={layout.viewMode}
+            isPlainText={activeIsPlainText}
             formattingToolbarOpen={layout.formattingToolbarOpen}
             onToggleFormattingToolbar={() =>
               updateLayout((prev) => ({
@@ -955,33 +1118,46 @@ export default function App() {
         )}
       </div>
 
-      {/* Right Collapsible Sidebar */}
-      {!isHomeView && layout.rightSidebarOpen && (
-        <RightSidebar
-          activeNote={activeNote}
-          headings={headings}
-          stats={stats}
-          outgoingLinks={outgoingLinks}
-          backlinks={backlinks}
-          layout={layout}
-          onJumpToHeading={handleJumpToHeading}
-          onOpenNotePath={(p) => void openNote(p)}
-          onCreateLinkedNote={(title) => void handleOpenOrCreateWikiLink(title)}
-          onToggleFormattingToolbar={() =>
-            updateLayout((prev) => ({
-              ...prev,
-              formattingToolbarOpen: !prev.formattingToolbarOpen,
-            }))
-          }
-          onToggleLineNumbers={() =>
-            updateLayout((prev) => ({
-              ...prev,
-              lineNumbersVisible: !prev.lineNumbersVisible,
-            }))
-          }
-          onToggleFocusMode={toggleFocusMode}
-          onChangeEditorFont={(font: EditorFont) => updateLayout({ editorFont: font })}
-        />
+      {/* Right Collapsible & Resizable Sidebar */}
+      {showRightSidebar && (
+        <>
+          <ResizeHandle
+            ariaLabel="Sağ panel genişliğini ayarla"
+            testId="resize-right-sidebar"
+            valueNow={effectiveRightWidth}
+            valueMin={MIN_RIGHT_WIDTH}
+            valueMax={MAX_RIGHT_WIDTH}
+            onDragDelta={handleResizeRightBy}
+            onStep={(dir, large) => handleResizeRightBy(dir * (large ? 32 : 12))}
+            onReset={() => updateLayout({ rightSidebarWidth: DEFAULT_RIGHT_WIDTH })}
+          />
+          <RightSidebar
+            width={effectiveRightWidth}
+            activeNote={activeNote}
+            headings={headings}
+            stats={stats}
+            outgoingLinks={outgoingLinks}
+            backlinks={backlinks}
+            layout={layout}
+            onJumpToHeading={handleJumpToHeading}
+            onOpenNotePath={(p) => void openNote(p)}
+            onCreateLinkedNote={(title) => void handleOpenOrCreateWikiLink(title)}
+            onToggleFormattingToolbar={() =>
+              updateLayout((prev) => ({
+                ...prev,
+                formattingToolbarOpen: !prev.formattingToolbarOpen,
+              }))
+            }
+            onToggleLineNumbers={() =>
+              updateLayout((prev) => ({
+                ...prev,
+                lineNumbersVisible: !prev.lineNumbersVisible,
+              }))
+            }
+            onToggleFocusMode={toggleFocusMode}
+            onChangeEditorFont={(font: EditorFont) => updateLayout({ editorFont: font })}
+          />
+        </>
       )}
 
       {/* Command Palette & Dialogs */}
