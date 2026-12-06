@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, ListTree, SlidersHorizontal } from 'lucide-react';
+import { ArrowUpRight, Keyboard, ListTree, Minus, Plus, SlidersHorizontal } from 'lucide-react';
 import type { EditorFont, NoteDocument, VaultNode, WorkspaceLayout } from '../types/notis';
 import type { DocumentStats, MarkdownHeading } from '../utils/markdown';
 import { formatBytes, formatRelativeDateTr, isPlainTextNote } from '../utils/vaultTree';
@@ -17,11 +17,14 @@ interface RightSidebarProps {
   onCreateLinkedNote: (title: string) => void;
   onToggleFormattingToolbar: () => void;
   onToggleLineNumbers: () => void;
+  onToggleScrollSync: () => void;
   onToggleFocusMode: () => void;
   onChangeEditorFont: (font: EditorFont) => void;
+  onChangeFontSize: (nextSize: number) => void;
+  onOpenShortcuts: () => void;
 }
 
-export const RightSidebar: React.FC<RightSidebarProps> = ({
+export const RightSidebar: React.FC<RightSidebarProps> = React.memo(({
   width,
   activeNote,
   headings,
@@ -34,8 +37,11 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
   onCreateLinkedNote,
   onToggleFormattingToolbar,
   onToggleLineNumbers,
+  onToggleScrollSync,
   onToggleFocusMode,
   onChangeEditorFont,
+  onChangeFontSize,
+  onOpenShortcuts,
 }) => {
   const isPlainText = activeNote ? isPlainTextNote(activeNote.name) : false;
   const taskPercent =
@@ -70,8 +76,8 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                 key={`${h.id}-${h.line}`}
                 type="button"
                 onClick={() => onJumpToHeading(h)}
-                style={{ paddingLeft: `${Math.min(h.level - 1, 3) * 12}px` }}
-                className="block w-full truncate rounded py-1 pr-1 text-left text-xs text-[#43403B] transition-colors hover:bg-[#E7E4DC] hover:text-[#1A1918] dark:text-[#B9B5AC] dark:hover:bg-[#232732] dark:hover:text-[#F6F4EF]"
+                style={{ paddingLeft: `${Math.min(h.level - 1, 3) * 12 + 6}px` }}
+                className="block w-full truncate rounded-md py-1 pr-1.5 text-left text-xs text-[#43403B] transition-colors hover:bg-[#E7E4DC] hover:text-[#1A1918] dark:text-[#B9B5AC] dark:hover:bg-[#232732] dark:hover:text-[#F6F4EF]"
               >
                 {h.text}
               </button>
@@ -126,11 +132,11 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
           </dl>
 
           {stats.tasksTotal > 0 && (
-            <div className="mt-3 pt-2.5 border-t border-[#E6E3DC] dark:border-[#262932]">
+            <div className="mt-3 border-t border-[#E6E3DC] pt-2.5 dark:border-[#262932]">
               <div className="mb-1 flex items-center justify-between text-xs">
                 <span className="text-[#5C5852] dark:text-[#A39F96]">Görevler</span>
                 <span className="font-code tabular-nums text-[#1A1918] dark:text-[#ECEAE4]">
-                  {stats.tasksCompleted}/{stats.tasksTotal}
+                  {stats.tasksCompleted}/{stats.tasksTotal} ({taskPercent}%)
                 </span>
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2DFD7] dark:bg-[#262932]">
@@ -148,7 +154,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
       {(outgoingLinks.length > 0 || backlinks.length > 0) && (
         <section className="border-b border-[#E6E3DC] p-3.5 dark:border-[#262932]">
           {outgoingLinks.length > 0 && (
-            <div className="mb-3">
+            <div className={backlinks.length > 0 ? 'mb-3' : ''}>
               <div className="mb-1.5 text-xs font-semibold text-[#5C5852] dark:text-[#A39F96]">
                 Bağlantılı Notlar
               </div>
@@ -160,10 +166,16 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                     onClick={() =>
                       matchedNode ? onOpenNotePath(matchedNode.path) : onCreateLinkedNote(target)
                     }
-                    className="flex w-full items-center justify-between rounded px-1.5 py-1 text-left text-xs text-[#43403B] transition-colors hover:bg-[#E7E4DC] dark:text-[#C7C3BA] dark:hover:bg-[#232732]"
+                    className="flex w-full items-center justify-between gap-2 rounded-md px-1.5 py-1 text-left text-xs text-[#43403B] transition-colors hover:bg-[#E7E4DC] dark:text-[#C7C3BA] dark:hover:bg-[#232732]"
                   >
                     <span className="truncate">{target}</span>
-                    <ArrowUpRight className="h-3 w-3 shrink-0 text-[#8A857D]" />
+                    {matchedNode ? (
+                      <ArrowUpRight className="h-3 w-3 shrink-0 text-[#8A857D]" />
+                    ) : (
+                      <span className="shrink-0 rounded bg-[#1D4ED8]/10 px-1.5 py-0.5 text-[10px] font-medium text-[#1D4ED8] dark:bg-[#60A5FA]/15 dark:text-[#93C5FD]">
+                        Oluştur
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -181,7 +193,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                     key={node.path}
                     type="button"
                     onClick={() => onOpenNotePath(node.path)}
-                    className="flex w-full items-center justify-between rounded px-1.5 py-1 text-left text-xs text-[#43403B] transition-colors hover:bg-[#E7E4DC] dark:text-[#C7C3BA] dark:hover:bg-[#232732]"
+                    className="flex w-full items-center justify-between gap-2 rounded-md px-1.5 py-1 text-left text-xs text-[#43403B] transition-colors hover:bg-[#E7E4DC] dark:text-[#C7C3BA] dark:hover:bg-[#232732]"
                   >
                     <span className="truncate">{node.title}</span>
                     <ArrowUpRight className="h-3 w-3 shrink-0 text-[#8A857D]" />
@@ -194,7 +206,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
       )}
 
       {/* Modular Workspace Controls */}
-      <section className="p-3.5">
+      <section className="flex-1 p-3.5">
         <div className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-[#5C5852] dark:text-[#A39F96]">
           <SlidersHorizontal className="h-3.5 w-3.5 text-[#8A857D]" />
           <span>Modüler Düzen</span>
@@ -222,6 +234,16 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
           </label>
 
           <label className="flex cursor-pointer items-center justify-between py-0.5 text-[#43403B] dark:text-[#C7C3BA]">
+            <span>Eşzamanlı kaydırma</span>
+            <input
+              type="checkbox"
+              checked={layout.scrollSync}
+              onChange={onToggleScrollSync}
+              className="h-3.5 w-3.5 accent-[#1D4ED8]"
+            />
+          </label>
+
+          <label className="flex cursor-pointer items-center justify-between py-0.5 text-[#43403B] dark:text-[#C7C3BA]">
             <span>Odak modu</span>
             <input
               type="checkbox"
@@ -232,6 +254,45 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
           </label>
 
           <div className="pt-2">
+            <div className="mb-1.5 flex items-center justify-between text-[#8A857D] dark:text-[#7D7A73]">
+              <span>Yazı boyutu</span>
+              <span className="font-code tabular-nums text-[#1A1918] dark:text-[#ECEAE4]">
+                {layout.editorFontSize}px
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1 rounded-md border border-[#E2DFD7] bg-[#FAF9F6] p-0.5 dark:border-[#2A2E38] dark:bg-[#121316]">
+              <button
+                type="button"
+                disabled={layout.editorFontSize <= 12}
+                onClick={() => onChangeFontSize(Math.max(12, layout.editorFontSize - 1))}
+                aria-label="Yazı boyutunu küçült"
+                title="Küçült (Ctrl+-)"
+                className="flex items-center justify-center rounded py-1 text-[#5C5852] transition-colors hover:bg-[#ECE9E2] hover:text-[#1A1918] disabled:opacity-40 dark:text-[#A39F96] dark:hover:bg-[#232732] dark:hover:text-[#F6F4EF]"
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeFontSize(15)}
+                title="Varsayılana sıfırla (Ctrl+0)"
+                className="rounded py-1 text-center text-[11px] font-medium text-[#5C5852] transition-colors hover:bg-[#ECE9E2] hover:text-[#1A1918] dark:text-[#A39F96] dark:hover:bg-[#232732] dark:hover:text-[#F6F4EF]"
+              >
+                Normal
+              </button>
+              <button
+                type="button"
+                disabled={layout.editorFontSize >= 22}
+                onClick={() => onChangeFontSize(Math.min(22, layout.editorFontSize + 1))}
+                aria-label="Yazı boyutunu büyüt"
+                title="Büyüt (Ctrl++)"
+                className="flex items-center justify-center rounded py-1 text-[#5C5852] transition-colors hover:bg-[#ECE9E2] hover:text-[#1A1918] disabled:opacity-40 dark:text-[#A39F96] dark:hover:bg-[#232732] dark:hover:text-[#F6F4EF]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="pt-1.5">
             <div className="mb-1.5 text-[#8A857D] dark:text-[#7D7A73]">Yazma yazı tipi</div>
             <div className="grid grid-cols-3 gap-1 rounded-md border border-[#E2DFD7] bg-[#FAF9F6] p-0.5 dark:border-[#2A2E38] dark:bg-[#121316]">
               {(
@@ -257,8 +318,22 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
               ))}
             </div>
           </div>
+
+          <div className="pt-3">
+            <button
+              type="button"
+              onClick={onOpenShortcuts}
+              className="flex w-full items-center justify-between rounded-md border border-[#E2DFD7] bg-[#FAF9F6] px-2.5 py-1.5 text-[11.5px] font-medium text-[#5C5852] transition-colors hover:bg-[#EAE7DF] hover:text-[#1A1918] dark:border-[#2A2E38] dark:bg-[#121316] dark:text-[#A39F96] dark:hover:bg-[#232732] dark:hover:text-[#F6F4EF]"
+            >
+              <span className="flex items-center gap-1.5">
+                <Keyboard className="h-3.5 w-3.5 text-[#8A857D]" />
+                <span>Klavye Kısayolları</span>
+              </span>
+              <kbd className="font-code text-[10px] text-[#8A857D]">Ctrl+/</kbd>
+            </button>
+          </div>
         </div>
       </section>
     </aside>
   );
-};
+});

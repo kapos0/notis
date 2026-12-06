@@ -5,27 +5,35 @@ import { renderMarkdownToHtml, renderPlainTextToHtml } from '../utils/markdown';
 interface MarkdownReaderProps {
   content: string;
   isPlainText?: boolean;
+  fontSize?: number;
   isSplit: boolean;
   splitWidthPercent?: number;
   containerRef: React.RefObject<HTMLDivElement | null>;
   highlightQuery?: string;
   highlightCaseSensitive?: boolean;
   activeHighlightIndex?: number;
+  onReaderScroll?: (fraction: number) => void;
   onToggleTask: (taskIndex: number) => void;
   onClickWikiLink: (target: string) => void;
+  onOpenLightbox?: (src: string, alt: string) => void;
+  onCopyCodeSuccess?: () => void;
 }
 
-export const MarkdownReader: React.FC<MarkdownReaderProps> = ({
+export const MarkdownReader: React.FC<MarkdownReaderProps> = React.memo(({
   content,
   isPlainText = false,
+  fontSize = 15,
   isSplit,
   splitWidthPercent,
   containerRef,
   highlightQuery,
   highlightCaseSensitive,
   activeHighlightIndex,
+  onReaderScroll,
   onToggleTask,
   onClickWikiLink,
+  onOpenLightbox,
+  onCopyCodeSuccess,
 }) => {
   const renderedHtml = useMemo(
     () =>
@@ -62,6 +70,7 @@ export const MarkdownReader: React.FC<MarkdownReaderProps> = ({
     const target = e.target as HTMLElement | null;
     if (!target) return;
 
+    // 1. Interactive task checkboxes
     if (target instanceof HTMLInputElement && target.classList.contains('notis-task-checkbox')) {
       const idxAttr = target.getAttribute('data-task-index');
       if (idxAttr !== null) {
@@ -73,6 +82,53 @@ export const MarkdownReader: React.FC<MarkdownReaderProps> = ({
       return;
     }
 
+    // 2. Copy code block button
+    const copyBtn = target.closest<HTMLButtonElement>('[data-copy-code]');
+    if (copyBtn) {
+      e.preventDefault();
+      const block = copyBtn.closest('.notis-code-block');
+      const codeText = block?.querySelector('pre code')?.textContent ?? '';
+      if (codeText && navigator.clipboard) {
+        void navigator.clipboard.writeText(codeText).then(() => {
+          const prevText = copyBtn.textContent;
+          copyBtn.textContent = 'Kopyalandı ✓';
+          onCopyCodeSuccess?.();
+          window.setTimeout(() => {
+            if (copyBtn.isConnected) {
+              copyBtn.textContent = prevText || 'Kopyala';
+            }
+          }, 1600);
+        });
+      }
+      return;
+    }
+
+    // 3. Clickable image lightbox
+    if (target instanceof HTMLImageElement && target.hasAttribute('data-lightbox-src')) {
+      const src = target.getAttribute('data-lightbox-src');
+      const alt = target.getAttribute('data-lightbox-alt') || target.alt || '';
+      if (src && onOpenLightbox) {
+        e.preventDefault();
+        onOpenLightbox(src, alt);
+      }
+      return;
+    }
+
+    // 4. Internal anchor links (footnotes & headings)
+    const anchor = target.closest<HTMLAnchorElement>('a[href^="#"]');
+    if (anchor && containerRef.current) {
+      const hash = anchor.getAttribute('href')?.slice(1);
+      if (hash) {
+        const dest = containerRef.current.querySelector<HTMLElement>(`#${CSS.escape(hash)}`);
+        if (dest) {
+          e.preventDefault();
+          dest.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+      }
+    }
+
+    // 5. WikiLinks
     const wikiBtn = target.closest<HTMLElement>('[data-wikilink]');
     if (wikiBtn) {
       const linkTarget = wikiBtn.getAttribute('data-wikilink');
@@ -83,11 +139,25 @@ export const MarkdownReader: React.FC<MarkdownReaderProps> = ({
     }
   };
 
+  const readerFontPx = Math.max(14, fontSize + 2);
+
   return (
     <div
       ref={containerRef}
       data-testid="markdown-reader"
-      style={isSplit && typeof splitWidthPercent === 'number' ? { flexBasis: `${splitWidthPercent}%` } : undefined}
+      style={
+        isSplit && typeof splitWidthPercent === 'number'
+          ? { flexBasis: `${splitWidthPercent}%` }
+          : undefined
+      }
+      onScroll={(e) => {
+        if (!onReaderScroll) return;
+        const target = e.currentTarget;
+        const maxScroll = target.scrollHeight - target.clientHeight;
+        if (maxScroll > 0) {
+          onReaderScroll(target.scrollTop / maxScroll);
+        }
+      }}
       className={`h-full min-h-0 min-w-0 overflow-y-auto bg-[#FAF9F6] dark:bg-[#121316] ${
         isSplit && typeof splitWidthPercent === 'number' ? 'shrink-0 grow-0' : 'flex-1 basis-0'
       }`}
@@ -101,7 +171,8 @@ export const MarkdownReader: React.FC<MarkdownReaderProps> = ({
         >
           {renderedHtml ? (
             <pre
-              className="notis-plaintext font-code m-0 whitespace-pre-wrap break-words text-[14px] leading-[1.78] text-[#1A1918] dark:text-[#ECEAE4]"
+              style={{ fontSize: `${Math.max(12, fontSize - 1)}px` }}
+              className="notis-plaintext font-code m-0 whitespace-pre-wrap break-words leading-[1.78] text-[#1A1918] dark:text-[#ECEAE4]"
               dangerouslySetInnerHTML={{ __html: renderedHtml }}
             />
           ) : (
@@ -114,6 +185,7 @@ export const MarkdownReader: React.FC<MarkdownReaderProps> = ({
         <article
           aria-label="Markdown okuyucu önizlemesi"
           onClick={handleInteraction}
+          style={{ '--notis-reader-size': `${readerFontPx}px` } as React.CSSProperties}
           className={`notis-prose mx-auto px-6 py-9 sm:px-12 ${
             isSplit ? 'max-w-[66ch]' : 'max-w-[68ch] py-12'
           }`}
@@ -126,4 +198,4 @@ export const MarkdownReader: React.FC<MarkdownReaderProps> = ({
       )}
     </div>
   );
-};
+});

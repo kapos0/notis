@@ -5,12 +5,18 @@ export function isRunningInElectron(): boolean {
 }
 
 export function resolveVaultAssetUrl(href: string): string {
-  const cleaned = href.replace(/^\.?\//, '');
+  const cleaned = href.trim().replace(/^(?:\.\.?\/)+/, '');
   if (!cleaned.startsWith('assets/')) {
     return href;
   }
-  const fileName = cleaned.slice('assets/'.length);
-  return `notis-asset://assets/${encodeURIComponent(fileName)}`;
+  const rawFileName = cleaned.slice('assets/'.length);
+  let decodedName = rawFileName;
+  try {
+    decodedName = decodeURIComponent(rawFileName);
+  } catch {
+    decodedName = rawFileName;
+  }
+  return `notis-asset://assets/${encodeURIComponent(decodedName)}`;
 }
 
 export function getVaultClient(): NotisElectronAPI {

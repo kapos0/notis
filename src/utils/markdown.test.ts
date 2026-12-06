@@ -6,12 +6,15 @@ import {
   extractHeadings,
   extractWikiLinks,
   findMatchesInText,
+  handleEditorIndent,
+  handleSmartMarkdownEnter,
   insertImageMarkdown,
   renderMarkdownToHtml,
   renderPlainTextToHtml,
   slugifyHeading,
   toggleTaskAtIndex,
 } from './markdown';
+import { resolveVaultAssetUrl } from '../services/vaultClient';
 
 test('slugifyHeading normalizes Turkish characters cleanly', () => {
   assert.equal(slugifyHeading('Çalışma Planı & Şablon'), 'calisma-plani-sablon');
@@ -137,4 +140,62 @@ test('renderMarkdownToHtml blocks unsafe javascript and non-image data URIs', ()
   );
   assert.equal(html.includes('javascript:'), false);
   assert.equal(html.includes('data:text/html'), false);
+});
+
+test('applyMarkdownFormat toggles bold off, replaces heading levels, and numbers ordered lists', () => {
+  const unwrapped = applyMarkdownFormat('Merhaba **dünya**', 10, 15, 'bold');
+  assert.equal(unwrapped.content, 'Merhaba dünya');
+
+  const h1FromH2 = applyMarkdownFormat('## Alt Başlık', 3, 13, 'h1');
+  assert.equal(h1FromH2.content, '# Alt Başlık');
+
+  const ol = applyMarkdownFormat('Bir\nİki\nÜç', 0, 10, 'ol');
+  assert.equal(ol.content, '1. Bir\n2. İki\n3. Üç');
+
+  const fn = applyMarkdownFormat('Metin[^2]\n\n[^2]: Eski', 5, 5, 'footnote');
+  assert.ok(fn.content.includes('[^3]'));
+  assert.ok(fn.content.includes('[^3]: Dipnot açıklaması'));
+});
+
+test('handleSmartMarkdownEnter and handleEditorIndent continue lists and indent/outdent cleanly', () => {
+  const ulNext = handleSmartMarkdownEnter('- İlk madde', 11, 11);
+  assert.equal(ulNext?.content, '- İlk madde\n- ');
+
+  const olNext = handleSmartMarkdownEnter('2. İkinci', 9, 9);
+  assert.equal(olNext?.content, '2. İkinci\n3. ');
+
+  const taskNext = handleSmartMarkdownEnter('- [x] Tamamlandı', 16, 16);
+  assert.equal(taskNext?.content, '- [x] Tamamlandı\n- [ ] ');
+
+  const clearEmpty = handleSmartMarkdownEnter('- ', 2, 2);
+  assert.equal(clearEmpty?.content, '');
+
+  const indented = handleEditorIndent('satir 1\nsatir 2', 0, 15, false);
+  assert.equal(indented.content, '  satir 1\n  satir 2');
+
+  const outdented = handleEditorIndent(indented.content, 0, indented.content.length, true);
+  assert.equal(outdented.content, 'satir 1\nsatir 2');
+});
+
+test('renderMarkdownToHtml renders GFM callouts, footnotes, code headers, and relative assets', () => {
+  const md = [
+    '> [!TIP]',
+    '> Kısa ipucu metni[^1]',
+    '',
+    '```ts',
+    'const x = 1;',
+    '```',
+    '',
+    '![Diyagram](../assets/ekran%20goruntusu.png)',
+    '',
+    '[^1]: Dipnot içeriği',
+  ].join('\n');
+
+  const html = renderMarkdownToHtml(md, { resolveAssetUrl: resolveVaultAssetUrl });
+  assert.ok(html.includes('notis-callout-tip'));
+  assert.ok(html.includes('İpucu'));
+  assert.ok(html.includes('notis-code-copy'));
+  assert.ok(html.includes('notis-footnotes'));
+  assert.ok(html.includes('Dipnot içeriği'));
+  assert.ok(html.includes('notis-asset://assets/ekran%20goruntusu.png'));
 });

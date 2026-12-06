@@ -9,6 +9,7 @@ import {
   ensureNoteExtension,
   isSupportedNoteFile,
   resolveSafePath,
+  sanitizeEntryName,
   stripNoteExtension,
 } from './vaultService';
 
@@ -154,6 +155,67 @@ test('LocalVaultService reads, edits, creates, renames, and searches .txt files 
     await assert.rejects(() => service.writeNote('config.json', '{}'));
     await assert.rejects(() => service.renameEntry('', 'yeni'));
     assert.throws(() => service.resolveAssetFilePath('not.txt'));
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('sanitizeEntryName protects Windows reserved device names', () => {
+  assert.equal(sanitizeEntryName('CON'), 'CON_');
+  assert.equal(sanitizeEntryName('nul.md'), 'nul_.md');
+  assert.equal(sanitizeEntryName('COM1'), 'COM1_');
+  assert.equal(sanitizeEntryName('normal-not'), 'normal-not');
+});
+
+test('LocalVaultService supports moveEntry, duplicateNote, findBacklinks, and concurrent meta updates', async () => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'notis-advanced-test-'));
+  try {
+    const service = new LocalVaultService(tempDir);
+    await service.ensureInitialized();
+
+    await service.createFolder('', 'Arsiv');
+    await service.createFolder('Arsiv', 'Alt');
+    const noteA = await service.createNote('', 'Ana Belge', '# Ana Belge\n\nMerhaba');
+    const noteB = await service.createNote('', 'Referans', '# Referans\n\nBakınız [[Ana Belge]] ve `[[KodIci]]`.');
+
+    // Backlinks detect real wikilinks and ignore inline code
+    const backlinks = await service.findBacklinks(noteA.path, noteA.title);
+    assert.equal(backlinks.length, 1);
+    assert.equal(backlinks[0].path, noteB.path);
+
+    // Duplicate note preserves extension and content
+    const dup = await service.duplicateNote(noteA.path);
+    assert.equal(dup.path, 'Ana Belge Kopya.md');
+    assert.equal(dup.content, noteA.content);
+
+    // Pin and move into folder — pinned path must follow
+    await service.togglePin(noteA.path);
+    await service.saveLayout({ activeNotePath: noteA.path });
+    const moved = await service.moveEntry(noteA.path, 'Arsiv');
+    assert.equal(moved.path, 'Arsiv/Ana Belge.md');
+    const metaAfterMove = await service.readMeta();
+    assert.ok(metaAfterMove.pinnedPaths.includes('Arsiv/Ana Belge.md'));
+    assert.equal(metaAfterMove.layout.activeNotePath, 'Arsiv/Ana Belge.md');
+
+    // Prevent moving folder into itself or descendant
+    await assert.rejects(() => service.moveEntry('Arsiv', 'Arsiv/Alt'));
+    await assert.rejects(() => service.moveEntry('Arsiv', 'Arsiv'));
+
+    // Concurrent meta writes must not lose either update
+    await Promise.all([
+      service.saveLayout({ theme: 'dark' }),
+      service.togglePin(noteB.path),
+      service.saveLayout({ editorFontSize: 17 }),
+    ]);
+    const metaConcurrent = await service.readMeta();
+    assert.equal(metaConcurrent.layout.theme, 'dark');
+    assert.equal(metaConcurrent.layout.editorFontSize, 17);
+    assert.ok(metaConcurrent.pinnedPaths.includes(noteB.path));
+
+    // Delete clears activeNotePath cleanly
+    await service.deleteEntry(moved.path);
+    const metaAfterDelete = await service.readMeta();
+    assert.equal(metaAfterDelete.layout.activeNotePath, null);
   } finally {
     await fs.rm(tempDir, { recursive: true, force: true });
   }

@@ -65,6 +65,14 @@ const TURKISH_MAP: Record<string, string> = {
   Ü: 'u',
 };
 
+const CALLOUT_LABELS: Record<string, { type: string; label: string }> = {
+  NOTE: { type: 'note', label: 'Not' },
+  TIP: { type: 'tip', label: 'İpucu' },
+  IMPORTANT: { type: 'important', label: 'Önemli' },
+  WARNING: { type: 'warning', label: 'Uyarı' },
+  CAUTION: { type: 'caution', label: 'Dikkat' },
+};
+
 export function slugifyHeading(text: string): string {
   const mapped = text.replace(/[çğıİöşüÇĞÖŞÜ]/g, (ch) => TURKISH_MAP[ch] ?? ch);
   return (
@@ -135,6 +143,7 @@ export function extractHeadings(markdown: string): MarkdownHeading[] {
 export function extractWikiLinks(markdown: string): string[] {
   const stripped = markdown
     .replace(/```[\s\S]*?```/g, '')
+    .replace(/~~~[\s\S]*?~~~/g, '')
     .replace(/`[^`]*`/g, '');
   const matches = stripped.matchAll(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g);
   const links = new Set<string>();
@@ -257,6 +266,29 @@ export function applyMarkdownFormat(
   const after = content.slice(selectionEnd);
 
   const wrapInline = (prefix: string, suffix: string, placeholder: string): FormatResult => {
+    // Toggle OFF if selection is immediately surrounded by prefix/suffix
+    if (selected && before.endsWith(prefix) && after.startsWith(suffix)) {
+      const next = `${before.slice(0, -prefix.length)}${selected}${after.slice(suffix.length)}`;
+      return {
+        content: next,
+        selectionStart: selectionStart - prefix.length,
+        selectionEnd: selectionEnd - prefix.length,
+      };
+    }
+    // Toggle OFF if selection itself includes prefix/suffix
+    if (
+      selected.length > prefix.length + suffix.length &&
+      selected.startsWith(prefix) &&
+      selected.endsWith(suffix)
+    ) {
+      const unwrapped = selected.slice(prefix.length, -suffix.length);
+      return {
+        content: `${before}${unwrapped}${after}`,
+        selectionStart,
+        selectionEnd: selectionStart + unwrapped.length,
+      };
+    }
+
     const inner = selected || placeholder;
     const next = `${before}${prefix}${inner}${suffix}${after}`;
     return {
@@ -266,7 +298,8 @@ export function applyMarkdownFormat(
     };
   };
 
-  const prefixLines = (prefix: string, placeholder: string): FormatResult => {
+  const applyHeading = (level: 1 | 2 | 3, placeholder: string): FormatResult => {
+    const prefix = `${'#'.repeat(level)} `;
     const lineStart = before.lastIndexOf('\n') + 1;
     const lineEndIdx = content.indexOf('\n', selectionEnd);
     const lineEnd = lineEndIdx === -1 ? content.length : lineEndIdx;
@@ -284,8 +317,47 @@ export function applyMarkdownFormat(
 
     const transformed = block
       .split('\n')
-      .map((line) => (line.startsWith(prefix) ? line.slice(prefix.length) : `${prefix}${line}`))
+      .map((line) => {
+        if (line.startsWith(prefix)) {
+          return line.slice(prefix.length);
+        }
+        const strippedHeading = line.replace(/^#{1,6}\s+/, '');
+        return `${prefix}${strippedHeading}`;
+      })
       .join('\n');
+
+    const next = `${content.slice(0, lineStart)}${transformed}${content.slice(lineEnd)}`;
+    return {
+      content: next,
+      selectionStart: lineStart,
+      selectionEnd: lineStart + transformed.length,
+    };
+  };
+
+  const prefixLines = (prefix: string, placeholder: string, numbered = false): FormatResult => {
+    const lineStart = before.lastIndexOf('\n') + 1;
+    const lineEndIdx = content.indexOf('\n', selectionEnd);
+    const lineEnd = lineEndIdx === -1 ? content.length : lineEndIdx;
+    const block = content.slice(lineStart, lineEnd);
+
+    if (!block.trim()) {
+      const inserted = `${prefix}${placeholder}`;
+      const next = `${content.slice(0, lineStart)}${inserted}${content.slice(lineEnd)}`;
+      return {
+        content: next,
+        selectionStart: lineStart + prefix.length,
+        selectionEnd: lineStart + inserted.length,
+      };
+    }
+
+    const lines = block.split('\n');
+    const transformed = numbered
+      ? lines
+          .map((line, i) => (/^\d+\.\s+/.test(line) ? line.replace(/^\d+\.\s+/, '') : `${i + 1}. ${line}`))
+          .join('\n')
+      : lines
+          .map((line) => (line.startsWith(prefix) ? line.slice(prefix.length) : `${prefix}${line}`))
+          .join('\n');
 
     const next = `${content.slice(0, lineStart)}${transformed}${content.slice(lineEnd)}`;
     return {
@@ -319,18 +391,19 @@ export function applyMarkdownFormat(
       };
     }
     case 'h1':
-      return prefixLines('# ', 'Başlık 1');
+      return applyHeading(1, 'Başlık 1');
     case 'h2':
-      return prefixLines('## ', 'Başlık 2');
+      return applyHeading(2, 'Başlık 2');
     case 'h3':
-      return prefixLines('### ', 'Başlık 3');
+      return applyHeading(3, 'Başlık 3');
     case 'quote':
       return prefixLines('> ', 'Alıntı');
     case 'callout': {
       const inner = selected || 'Önemli not içeriği buraya yazılır.';
       const lead = before.length > 0 && !before.endsWith('\n') ? '\n\n' : '';
-      const block = `${lead}> **Not:** ${inner}\n`;
-      const start = selectionStart + lead.length + 11;
+      const header = '> [!NOTE]\n> ';
+      const block = `${lead}${header}${inner}\n`;
+      const start = selectionStart + lead.length + header.length;
       return {
         content: `${before}${block}${after}`,
         selectionStart: start,
@@ -340,7 +413,7 @@ export function applyMarkdownFormat(
     case 'ul':
       return prefixLines('- ', 'Liste öğesi');
     case 'ol':
-      return prefixLines('1. ', 'Sıralı öğe');
+      return prefixLines('1. ', 'Sıralı öğe', true);
     case 'task':
       return prefixLines('- [ ] ', 'Yapılacak görev');
     case 'link': {
@@ -372,16 +445,21 @@ export function applyMarkdownFormat(
       };
     }
     case 'footnote': {
-      const refNum = (content.match(/\[\^\d+\]/g)?.length ?? 0) / 2 + 1;
-      const num = Math.max(1, Math.floor(refNum));
+      let maxNum = 0;
+      for (const m of content.matchAll(/\[\^(\d+)\]/g)) {
+        const val = Number.parseInt(m[1], 10);
+        if (val > maxNum) maxNum = val;
+      }
+      const num = maxNum + 1;
       const marker = `[^${num}]`;
-      const def = `\n\n[^${num}]: Dipnot açıklaması`;
+      const placeholder = 'Dipnot açıklaması';
+      const def = `\n\n[^${num}]: ${placeholder}`;
       const next = `${before}${selected}${marker}${after}${def}`;
-      const start = selectionStart + selected.length + marker.length + after.length + def.length - 17;
+      const start = next.length - placeholder.length;
       return {
         content: next,
         selectionStart: start,
-        selectionEnd: start + 17,
+        selectionEnd: start + placeholder.length,
       };
     }
     case 'hr': {
@@ -395,6 +473,152 @@ export function applyMarkdownFormat(
       };
     }
   }
+}
+
+/**
+ * Smart Enter continuation for Markdown lists, task checkboxes, ordered lists, and quotes.
+ * Returns null if the current line does not have a continuable Markdown prefix.
+ */
+export function handleSmartMarkdownEnter(
+  content: string,
+  selectionStart: number,
+  selectionEnd: number,
+): FormatResult | null {
+  if (selectionStart !== selectionEnd) return null;
+
+  const lineStart = content.lastIndexOf('\n', selectionStart - 1) + 1;
+  const lineUpToCursor = content.slice(lineStart, selectionStart);
+  const lineEndIdx = content.indexOf('\n', selectionStart);
+  const lineEnd = lineEndIdx === -1 ? content.length : lineEndIdx;
+  const fullLine = content.slice(lineStart, lineEnd);
+
+  // Task list: "- [ ] text" or "- [x] text"
+  const taskMatch = lineUpToCursor.match(/^(\s*)([-*+])\s+\[[ xX]\]\s+(.*)$/);
+  if (taskMatch) {
+    const [, indent, bullet, body] = taskMatch;
+    if (!body.trim() && fullLine.trim() === `${bullet} [ ]` || (!body.trim() && fullLine.trim().length <= 5)) {
+      const next = `${content.slice(0, lineStart)}${content.slice(lineEnd)}`;
+      return { content: next, selectionStart: lineStart, selectionEnd: lineStart };
+    }
+    const insertion = `\n${indent}${bullet} [ ] `;
+    const pos = selectionStart + insertion.length;
+    return {
+      content: `${content.slice(0, selectionStart)}${insertion}${content.slice(selectionEnd)}`,
+      selectionStart: pos,
+      selectionEnd: pos,
+    };
+  }
+
+  // Unordered list: "- text", "* text", "+ text"
+  const ulMatch = lineUpToCursor.match(/^(\s*)([-*+])\s+(.*)$/);
+  if (ulMatch) {
+    const [, indent, bullet, body] = ulMatch;
+    if (!body.trim() && fullLine.trim() === bullet) {
+      const next = `${content.slice(0, lineStart)}${content.slice(lineEnd)}`;
+      return { content: next, selectionStart: lineStart, selectionEnd: lineStart };
+    }
+    const insertion = `\n${indent}${bullet} `;
+    const pos = selectionStart + insertion.length;
+    return {
+      content: `${content.slice(0, selectionStart)}${insertion}${content.slice(selectionEnd)}`,
+      selectionStart: pos,
+      selectionEnd: pos,
+    };
+  }
+
+  // Ordered list: "1. text"
+  const olMatch = lineUpToCursor.match(/^(\s*)(\d+)\.\s+(.*)$/);
+  if (olMatch) {
+    const [, indent, numStr, body] = olMatch;
+    if (!body.trim() && fullLine.trim() === `${numStr}.`) {
+      const next = `${content.slice(0, lineStart)}${content.slice(lineEnd)}`;
+      return { content: next, selectionStart: lineStart, selectionEnd: lineStart };
+    }
+    const nextNum = Number.parseInt(numStr, 10) + 1;
+    const insertion = `\n${indent}${nextNum}. `;
+    const pos = selectionStart + insertion.length;
+    return {
+      content: `${content.slice(0, selectionStart)}${insertion}${content.slice(selectionEnd)}`,
+      selectionStart: pos,
+      selectionEnd: pos,
+    };
+  }
+
+  // Blockquote: "> text"
+  const quoteMatch = lineUpToCursor.match(/^(\s*>\s?)(.*)$/);
+  if (quoteMatch) {
+    const [, prefix, body] = quoteMatch;
+    if (!body.trim() && fullLine.trim() === '>') {
+      const next = `${content.slice(0, lineStart)}${content.slice(lineEnd)}`;
+      return { content: next, selectionStart: lineStart, selectionEnd: lineStart };
+    }
+    const insertion = `\n${prefix}`;
+    const pos = selectionStart + insertion.length;
+    return {
+      content: `${content.slice(0, selectionStart)}${insertion}${content.slice(selectionEnd)}`,
+      selectionStart: pos,
+      selectionEnd: pos,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Handles Tab and Shift+Tab indentation for single cursor and multi-line selections.
+ */
+export function handleEditorIndent(
+  content: string,
+  selectionStart: number,
+  selectionEnd: number,
+  outdent: boolean,
+): FormatResult {
+  const indentUnit = '  ';
+  const hasMultiLine = content.slice(selectionStart, selectionEnd).includes('\n');
+
+  if (!outdent && !hasMultiLine) {
+    const next = `${content.slice(0, selectionStart)}${indentUnit}${content.slice(selectionEnd)}`;
+    return {
+      content: next,
+      selectionStart: selectionStart + indentUnit.length,
+      selectionEnd: selectionStart + indentUnit.length,
+    };
+  }
+
+  const lineStart = content.lastIndexOf('\n', selectionStart - 1) + 1;
+  const lineEndIdx = content.indexOf('\n', selectionEnd);
+  const lineEnd = lineEndIdx === -1 ? content.length : lineEndIdx;
+  const block = content.slice(lineStart, lineEnd);
+  const lines = block.split('\n');
+
+  let firstLineDelta = 0;
+  let totalDelta = 0;
+  const transformed = lines
+    .map((line, idx) => {
+      if (outdent) {
+        if (line.startsWith(indentUnit)) {
+          if (idx === 0) firstLineDelta = -indentUnit.length;
+          totalDelta -= indentUnit.length;
+          return line.slice(indentUnit.length);
+        }
+        if (line.startsWith(' ') || line.startsWith('\t')) {
+          if (idx === 0) firstLineDelta = -1;
+          totalDelta -= 1;
+          return line.slice(1);
+        }
+        return line;
+      }
+      if (idx === 0) firstLineDelta = indentUnit.length;
+      totalDelta += indentUnit.length;
+      return `${indentUnit}${line}`;
+    })
+    .join('\n');
+
+  return {
+    content: `${content.slice(0, lineStart)}${transformed}${content.slice(lineEnd)}`,
+    selectionStart: Math.max(lineStart, selectionStart + firstLineDelta),
+    selectionEnd: Math.max(lineStart, selectionEnd + totalDelta),
+  };
 }
 
 export function insertImageMarkdown(
@@ -464,15 +688,25 @@ export function extractNoteExcerpt(content: string): string {
   for (const line of lines) {
     const trimmed = line.trim();
     if (!trimmed) continue;
-    if (trimmed.startsWith('#') || trimmed.startsWith('```') || trimmed.startsWith('---')) continue;
+    if (
+      trimmed.startsWith('#') ||
+      trimmed.startsWith('```') ||
+      trimmed.startsWith('~~~') ||
+      trimmed.startsWith('---') ||
+      /^>\s*\[![A-Z]+\]/i.test(trimmed)
+    ) {
+      continue;
+    }
     const plain = trimmed
       .replace(/^[-*+]\s+\[[ xX]\]\s+/, '')
       .replace(/^[-*+]\s+/, '')
       .replace(/^>\s*/, '')
       .replace(/\*\*(.*?)\*\*/g, '$1')
       .replace(/\*(.*?)\*/g, '$1')
+      .replace(/==(.*?)==/g, '$1')
       .replace(/`([^`]+)`/g, '$1')
-      .replace(/\[\[([^\]]+)\]\]/g, '$1');
+      .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, t: string, alias?: string) => alias || t)
+      .trim();
     if (plain.length > 0) {
       return plain.length > 96 ? `${plain.slice(0, 96).trimEnd()}…` : plain;
     }
@@ -491,12 +725,16 @@ const SAFE_DOMPURIFY_URI_REGEX =
   /^(?:(?:https?|mailto|notis-asset):|data:image\/(?:png|jpe?g|gif|webp|avif);base64,|#|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i;
 
 const DOMPURIFY_CONFIG = {
-  ADD_TAGS: ['button', 'input', 'mark', 'figure', 'figcaption'],
+  ADD_TAGS: ['button', 'input', 'mark', 'figure', 'figcaption', 'section', 'sup'],
   FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form'],
   ADD_ATTR: [
     'data-task-index',
     'data-wikilink',
     'data-search-hit',
+    'data-copy-code',
+    'data-lightbox-src',
+    'data-lightbox-alt',
+    'data-callout',
     'checked',
     'type',
     'target',
@@ -544,8 +782,8 @@ export function renderMarkdownToHtml(
   const nextSlug = createSlugTracker();
   let taskIndex = 0;
 
-  // Transform [[WikiLink]] and ==highlight== tokens outside code blocks
-  const preprocessed = preprocessCustomSyntax(markdown);
+  // Extract footnote definitions and transform [[WikiLink]], ==highlight==, and [^n] refs
+  const { body: preprocessed, footnotes } = preprocessCustomSyntax(markdown);
 
   const instance = new Marked({
     gfm: true,
@@ -567,6 +805,27 @@ export function renderMarkdownToHtml(
           checked ? 'checked' : ''
         } aria-label="Görev ${idx + 1}" /> `;
       },
+      blockquote({ tokens }) {
+        const innerHtml = this.parser.parse(tokens);
+        const calloutMatch = innerHtml.match(
+          /^<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:<br\s*\/?>|\s*)([\s\S]*)/i,
+        );
+        if (calloutMatch) {
+          const key = calloutMatch[1].toUpperCase();
+          const info = CALLOUT_LABELS[key] ?? CALLOUT_LABELS.NOTE;
+          const rest = calloutMatch[2].trim();
+          const bodyHtml = rest.startsWith('</p>') ? rest.slice(4) : `<p>${rest}`;
+          return `<div class="notis-callout notis-callout-${info.type}" data-callout="${info.type}"><div class="notis-callout-title">${info.label}</div><div class="notis-callout-body">${bodyHtml}</div></div>\n`;
+        }
+        return `<blockquote>${innerHtml}</blockquote>\n`;
+      },
+      code({ text, lang }) {
+        const cleanLang = (lang ?? '').trim().split(/\s+/)[0] ?? '';
+        const escapedCode = escapeHtmlText(text);
+        const langLabel = cleanLang ? escapeHtmlText(cleanLang) : 'kod';
+        const codeClass = cleanLang ? ` class="language-${escapeHtmlAttr(cleanLang)}"` : '';
+        return `<div class="notis-code-block"><div class="notis-code-header"><span class="notis-code-lang">${langLabel}</span><button type="button" class="notis-code-copy" data-copy-code="1" aria-label="Kodu kopyala">Kopyala</button></div><pre><code${codeClass}>${escapedCode}</code></pre></div>\n`;
+      },
       link({ href, title, tokens }) {
         const text = this.parser.parseInline(tokens);
         const safeHref = href && /^(https?:|mailto:|#)/i.test(href) ? href : '#';
@@ -578,7 +837,7 @@ export function renderMarkdownToHtml(
       },
       image({ href, title, text }) {
         const rawHref = (href ?? '').trim();
-        const isLocalAsset = /^\.?\/?assets\//.test(rawHref);
+        const isLocalAsset = /^(?:\.\.?\/)*assets\//.test(rawHref);
         const isAllowedUrl =
           isLocalAsset ||
           /^https?:\/\//i.test(rawHref) ||
@@ -593,12 +852,22 @@ export function renderMarkdownToHtml(
 
         return `<figure class="notis-figure"><img src="${escapeHtmlAttr(
           resolvedSrc,
-        )}" alt="${alt}"${titleAttr} referrerpolicy="no-referrer" loading="lazy" />${caption}</figure>`;
+        )}" data-lightbox-src="${escapeHtmlAttr(resolvedSrc)}" data-lightbox-alt="${alt}" alt="${alt}"${titleAttr} referrerpolicy="no-referrer" loading="lazy" />${caption}</figure>`;
       },
     },
   });
 
   let rawHtml = instance.parse(preprocessed) as string;
+
+  if (footnotes.length > 0) {
+    const itemsHtml = footnotes
+      .map(
+        ({ id, text }) =>
+          `<li id="fn-${escapeHtmlAttr(id)}"><span>${escapeHtmlText(text)}</span> <a href="#fnref-${escapeHtmlAttr(id)}" class="notis-fn-back" aria-label="Dipnota dön">↩</a></li>`,
+      )
+      .join('');
+    rawHtml += `\n<section class="notis-footnotes" aria-label="Dipnotlar"><ol>${itemsHtml}</ol></section>`;
+  }
 
   if (options.highlightQuery && options.highlightQuery.trim()) {
     rawHtml = highlightSearchInHtml(
@@ -674,12 +943,53 @@ function highlightSearchInHtml(
   });
 }
 
-function preprocessCustomSyntax(markdown: string): string {
+function preprocessCustomSyntax(markdown: string): {
+  body: string;
+  footnotes: Array<{ id: string; text: string }>;
+} {
   const lines = markdown.split(/\r?\n/);
+  const footnotes: Array<{ id: string; text: string }> = [];
+  const footnoteIds = new Set<string>();
+  const keptLines: string[] = [];
+
   let inFence = false;
   let fenceChar = '';
 
-  return lines
+  // Pass 1: extract standalone footnote definitions outside fenced code blocks
+  for (const line of lines) {
+    const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0];
+      if (!inFence) {
+        inFence = true;
+        fenceChar = marker;
+      } else if (marker === fenceChar) {
+        inFence = false;
+        fenceChar = '';
+      }
+      keptLines.push(line);
+      continue;
+    }
+
+    if (!inFence) {
+      const defMatch = line.match(/^\[\^([a-zA-Z0-9_-]+)\]:\s+(.+)$/);
+      if (defMatch) {
+        const id = defMatch[1];
+        if (!footnoteIds.has(id)) {
+          footnoteIds.add(id);
+          footnotes.push({ id, text: defMatch[2].trim() });
+        }
+        continue;
+      }
+    }
+
+    keptLines.push(line);
+  }
+
+  // Pass 2: replace [[WikiLink]], ==highlight==, and [^ref] outside code fences & inline code
+  inFence = false;
+  fenceChar = '';
+  const body = keptLines
     .map((line) => {
       const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
       if (fenceMatch) {
@@ -695,7 +1005,6 @@ function preprocessCustomSyntax(markdown: string): string {
       }
       if (inFence) return line;
 
-      // Avoid replacing inside inline code segments
       const parts = line.split(/(`[^`]*`)/g);
       return parts
         .map((part, idx) => {
@@ -713,9 +1022,18 @@ function preprocessCustomSyntax(markdown: string): string {
           out = out.replace(/==([^=\n]+)==/g, (_m, highlighted: string) => {
             return `<mark class="notis-highlight">${escapeHtmlAttr(highlighted)}</mark>`;
           });
+          if (footnoteIds.size > 0) {
+            out = out.replace(/\[\^([a-zA-Z0-9_-]+)\]/g, (full, id: string) => {
+              if (!footnoteIds.has(id)) return full;
+              const safeId = escapeHtmlAttr(id);
+              return `<sup class="notis-fn-ref" id="fnref-${safeId}"><a href="#fn-${safeId}">[${safeId}]</a></sup>`;
+            });
+          }
           return out;
         })
         .join('');
     })
     .join('\n');
+
+  return { body, footnotes };
 }

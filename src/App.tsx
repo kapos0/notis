@@ -1,17 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { FilePlus, FolderOpen } from 'lucide-react';
 import { CommandPalette } from './components/CommandPalette';
 import { EditorFooter } from './components/EditorFooter';
 import { HomeScreen } from './components/HomeScreen';
+import { ImageLightbox } from './components/ImageLightbox';
 import { InNoteSearchBar } from './components/InNoteSearchBar';
 import { LeftSidebar } from './components/LeftSidebar';
 import { MarkdownEditor } from './components/MarkdownEditor';
 import { MarkdownReader } from './components/MarkdownReader';
 import { DeleteConfirmDialog, NamePromptDialog } from './components/ModalDialogs';
+import { NotisLogo } from './components/NotisLogo';
 import { ResizeHandle } from './components/ResizeHandle';
 import { RightSidebar } from './components/RightSidebar';
+import { ShortcutsModal } from './components/ShortcutsModal';
+import { ToastNotice, type ToastItem } from './components/ToastNotice';
 import { TopBar } from './components/TopBar';
-import { getVaultClient, isRunningInElectron } from './services/vaultClient';
+import { getVaultClient, isRunningInElectron, resolveVaultAssetUrl } from './services/vaultClient';
 import type {
   EditorFont,
   NoteDocument,
@@ -28,6 +32,8 @@ import {
   extractNoteExcerpt,
   extractWikiLinks,
   findMatchesInText,
+  renderMarkdownToHtml,
+  renderPlainTextToHtml,
   toggleTaskAtIndex,
   type MarkdownHeading,
 } from './utils/markdown';
@@ -61,18 +67,26 @@ const DEFAULT_LAYOUT: WorkspaceLayout = {
   splitRatio: DEFAULT_SPLIT_RATIO,
   formattingToolbarOpen: true,
   lineNumbersVisible: false,
+  scrollSync: true,
+  editorFontSize: 15,
   focusMode: false,
   viewMode: 'split',
   editorFont: 'mono',
-  theme: 'light',
+  theme: typeof window !== 'undefined' && window.notisAPI?.initialTheme === 'dark' ? 'dark' : 'light',
   activeNotePath: null,
 };
+
+function clampFontSize(value: number | undefined): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 15;
+  return Math.min(22, Math.max(12, Math.round(value)));
+}
 
 export default function App() {
   const electronBlocked = !isRunningInElectron();
 
   const [vaultInfo, setVaultInfo] = useState<VaultInfo | null>(null);
   const [tree, setTree] = useState<VaultNode[]>([]);
+  const [vaultVersion, setVaultVersion] = useState(0);
   const [assets, setAssets] = useState<VaultAsset[]>([]);
   const [workspaceView, setWorkspaceView] = useState<'home' | 'editor'>('home');
   const [activeNote, setActiveNote] = useState<NoteDocument | null>(null);
@@ -80,6 +94,7 @@ export default function App() {
   const [layout, setLayout] = useState<WorkspaceLayout>(DEFAULT_LAYOUT);
   const [loading, setLoading] = useState(!electronBlocked);
   const [refreshing, setRefreshing] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'dirty'>('saved');
 
@@ -95,10 +110,18 @@ export default function App() {
   const [inNoteMatchIndex, setInNoteMatchIndex] = useState(0);
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [lightbox, setLightbox] = useState<{ src: string | null; alt: string }>({
+    src: null,
+    alt: '',
+  });
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
   const [nameDialog, setNameDialog] = useState<{
     open: boolean;
-    mode: 'note' | 'folder';
+    mode: 'note' | 'folder' | 'rename';
     targetFolder: string;
+    renameNode?: VaultNode;
   }>({ open: false, mode: 'note', targetFolder: '' });
   const [deleteTarget, setDeleteTarget] = useState<VaultNode | null>(null);
 
@@ -112,13 +135,34 @@ export default function App() {
   const saveTimerRef = useRef<number | null>(null);
   const layoutTimerRef = useRef<number | null>(null);
   const pendingWriteRef = useRef<{ path: string; content: string } | null>(null);
+  const pendingLayoutRef = useRef<Partial<WorkspaceLayout> | null>(null);
+  const openNoteReqIdRef = useRef(0);
+  const toastIdRef = useRef(0);
+  const activeNoteRef = useRef<NoteDocument | null>(null);
+  const scrollSyncSourceRef = useRef<'editor' | 'reader' | null>(null);
+  const scrollSyncUnlockTimerRef = useRef<number | null>(null);
   const preFocusPanelsRef = useRef<{ left: boolean; right: boolean; toolbar: boolean }>({
     left: true,
     right: true,
     toolbar: true,
   });
 
+  activeNoteRef.current = activeNote;
+
   const client = useMemo(() => (electronBlocked ? null : getVaultClient()), [electronBlocked]);
+  const deferredContent = useDeferredValue(content);
+
+  const showToast = useCallback((kind: ToastItem['kind'], message: string) => {
+    const id = ++toastIdRef.current;
+    setToasts((prev) => [...prev.slice(-3), { id, kind, message }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 3200);
+  }, []);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
 
   // Track window resize so sidebars stay clamped inside smaller desktop windows
   useEffect(() => {
@@ -150,9 +194,14 @@ export default function App() {
   const persistLayoutPatch = useCallback(
     (patch: Partial<WorkspaceLayout>) => {
       if (!client) return;
+      pendingLayoutRef.current = patch;
       if (layoutTimerRef.current) window.clearTimeout(layoutTimerRef.current);
       layoutTimerRef.current = window.setTimeout(() => {
-        void client.saveLayout(patch).catch(() => {
+        const toSave = pendingLayoutRef.current;
+        pendingLayoutRef.current = null;
+        layoutTimerRef.current = null;
+        if (!toSave) return;
+        void client.saveLayout(toSave).catch(() => {
           // Non-fatal preference persistence failure
         });
       }, 250);
@@ -171,8 +220,8 @@ export default function App() {
     [persistLayoutPatch],
   );
 
-  const flushPendingWrite = useCallback(async () => {
-    if (!client || !pendingWriteRef.current) return;
+  const flushPendingWrite = useCallback(async (): Promise<boolean> => {
+    if (!client || !pendingWriteRef.current) return false;
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -194,37 +243,101 @@ export default function App() {
           excerpt: extractNoteExcerpt(body),
         }),
       );
-      setSaveState('saved');
+      if (!pendingWriteRef.current) {
+        setSaveState('saved');
+      }
+      return true;
     } catch (err) {
+      pendingWriteRef.current = { path, content: body };
       setErrorMessage(err instanceof Error ? err.message : 'Not kaydedilemedi.');
       setSaveState('dirty');
+      return false;
     }
   }, [client]);
 
-  // Flush unsaved debounced edits before window close or tab hide
+  const handleManualSave = useCallback(async () => {
+    if (!activeNoteRef.current) return;
+    if (pendingWriteRef.current) {
+      const ok = await flushPendingWrite();
+      if (ok) showToast('success', 'Not kaydedildi.');
+    } else {
+      showToast('info', 'Tüm değişiklikler zaten kaydedildi.');
+    }
+  }, [flushPendingWrite, showToast]);
+
+  // Synchronous guaranteed flush on window close + async flush on visibility hidden
   useEffect(() => {
-    const flushNow = () => {
+    const handleBeforeUnload = () => {
+      if (!client) return;
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
       if (pendingWriteRef.current) {
+        const { path, content: body } = pendingWriteRef.current;
+        pendingWriteRef.current = null;
+        client.writeNoteSync(path, body);
+      }
+      if (layoutTimerRef.current) {
+        window.clearTimeout(layoutTimerRef.current);
+        layoutTimerRef.current = null;
+      }
+      if (pendingLayoutRef.current) {
+        const nextLayout = pendingLayoutRef.current;
+        pendingLayoutRef.current = null;
+        client.saveLayoutSync(nextLayout);
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden' && pendingWriteRef.current) {
         void flushPendingWrite();
       }
     };
-    const handleVisibility = () => {
-      if (document.visibilityState === 'hidden') flushNow();
-    };
-    window.addEventListener('beforeunload', flushNow);
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
-      window.removeEventListener('beforeunload', flushNow);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [flushPendingWrite]);
+  }, [client, flushPendingWrite]);
+
+  // Quietly detect external edits to the active file when returning to the app window
+  useEffect(() => {
+    if (!client) return;
+    const handleFocus = async () => {
+      const current = activeNoteRef.current;
+      if (!current || pendingWriteRef.current) return;
+      try {
+        const diskDoc = await client.readNote(current.path);
+        if (
+          activeNoteRef.current?.path === current.path &&
+          !pendingWriteRef.current &&
+          diskDoc.updatedAt !== current.updatedAt &&
+          diskDoc.content !== current.content
+        ) {
+          setActiveNote(diskDoc);
+          setContent(diskDoc.content);
+          setSaveState('saved');
+          showToast('info', 'Not diskteki dış değişikliklerle güncellendi.');
+        }
+      } catch {
+        // Ignore if file moved/deleted externally; user can refresh
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [client, showToast]);
 
   const openNote = useCallback(
     async (relativePath: string, highlightTerm?: string) => {
       if (!client) return;
+      const reqId = ++openNoteReqIdRef.current;
       await flushPendingWrite();
       try {
         const doc = await client.readNote(relativePath);
+        if (reqId !== openNoteReqIdRef.current) return;
         setActiveNote(doc);
         setContent(doc.content);
         setWorkspaceView('editor');
@@ -239,6 +352,7 @@ export default function App() {
           setInNoteSearchOpen(true);
         }
       } catch (err) {
+        if (reqId !== openNoteReqIdRef.current) return;
         setErrorMessage(err instanceof Error ? err.message : 'Not açılamadı.');
       }
     },
@@ -263,6 +377,7 @@ export default function App() {
       ]);
       setVaultInfo(info);
       setTree(loadedTree);
+      setVaultVersion((v) => v + 1);
       setAssets(loadedAssets);
 
       const paneDims = normalizePaneLayout(meta.layout);
@@ -270,6 +385,8 @@ export default function App() {
         ...DEFAULT_LAYOUT,
         ...meta.layout,
         ...paneDims,
+        editorFontSize: clampFontSize(meta.layout?.editorFontSize),
+        scrollSync: meta.layout?.scrollSync ?? true,
       };
       setLayout(mergedLayout);
 
@@ -311,13 +428,15 @@ export default function App() {
       ]);
       setVaultInfo(info);
       setTree(loadedTree);
+      setVaultVersion((v) => v + 1);
       setAssets(loadedAssets);
 
-      if (activeNote) {
+      const current = activeNoteRef.current;
+      if (current) {
         const files = flattenFiles(loadedTree);
-        const stillExists = files.some((f) => f.path === activeNote.path);
+        const stillExists = files.some((f) => f.path === current.path);
         if (stillExists) {
-          const reloadedDoc = await client.readNote(activeNote.path);
+          const reloadedDoc = await client.readNote(current.path);
           setActiveNote(reloadedDoc);
           setContent(reloadedDoc.content);
           setSaveState('saved');
@@ -332,12 +451,12 @@ export default function App() {
       setErrorMessage(err instanceof Error ? err.message : 'Kasa yenilenemedi.');
     } finally {
       const elapsed = Date.now() - startedAt;
-      if (elapsed < 280) {
-        await new Promise((resolve) => window.setTimeout(resolve, 280 - elapsed));
+      if (elapsed < 220) {
+        await new Promise((resolve) => window.setTimeout(resolve, 220 - elapsed));
       }
       setRefreshing(false);
     }
-  }, [client, flushPendingWrite, activeNote, updateLayout]);
+  }, [client, flushPendingWrite, updateLayout]);
 
   useEffect(() => {
     if (!electronBlocked) {
@@ -345,24 +464,17 @@ export default function App() {
     }
   }, [electronBlocked, loadVault]);
 
-  // Compute backlinks for active note via local vault search
+  // Compute accurate backlinks using cached backend matcher — only when note or vault structure changes!
   useEffect(() => {
     if (!client || !activeNote) {
       setBacklinks([]);
       return;
     }
     let cancelled = false;
-    const token = `[[${activeNote.title}`;
     void client
-      .searchVault(token)
-      .then((hits) => {
-        if (cancelled) return;
-        const allFiles = flattenFiles(tree);
-        const matched = hits
-          .filter((h) => h.path !== activeNote.path)
-          .map((h) => allFiles.find((f) => f.path === h.path))
-          .filter((f): f is VaultNode => Boolean(f));
-        setBacklinks(matched);
+      .findBacklinks(activeNote.path, activeNote.title)
+      .then((matched) => {
+        if (!cancelled) setBacklinks(matched);
       })
       .catch(() => {
         if (!cancelled) setBacklinks([]);
@@ -370,31 +482,42 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [client, activeNote?.path, activeNote?.title, tree]);
+  }, [client, activeNote?.path, activeNote?.title, vaultVersion]);
 
   const handleContentChange = useCallback(
     (nextContent: string) => {
       setContent(nextContent);
-      if (!activeNote || !client) return;
+      const current = activeNoteRef.current;
+      if (!current || !client) return;
       setSaveState('dirty');
-      pendingWriteRef.current = { path: activeNote.path, content: nextContent };
+      pendingWriteRef.current = { path: current.path, content: nextContent };
 
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = window.setTimeout(() => {
         void flushPendingWrite();
       }, 350);
     },
-    [activeNote, client, flushPendingWrite],
+    [client, flushPendingWrite],
   );
 
   const handleToggleTask = useCallback(
     (taskIndex: number) => {
-      const updated = toggleTaskAtIndex(content, taskIndex);
-      if (updated !== content) {
-        handleContentChange(updated);
-      }
+      setContent((prev) => {
+        const updated = toggleTaskAtIndex(prev, taskIndex);
+        if (updated === prev) return prev;
+        const current = activeNoteRef.current;
+        if (current && client) {
+          setSaveState('dirty');
+          pendingWriteRef.current = { path: current.path, content: updated };
+          if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+          saveTimerRef.current = window.setTimeout(() => {
+            void flushPendingWrite();
+          }, 250);
+        }
+        return updated;
+      });
     },
-    [content, handleContentChange],
+    [client, flushPendingWrite],
   );
 
   // Full-text search inside all notes whenever sidebar searchQuery changes
@@ -430,7 +553,7 @@ export default function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [client, searchQuery, tree]);
+  }, [client, searchQuery, vaultVersion]);
 
   const handleQuickSaveNote = useCallback(
     async (title: string, noteBody: string, openAfter: boolean) => {
@@ -439,6 +562,7 @@ export default function App() {
       const created = await client.createNote('', title, noteBody);
       const { tree: refreshedTree } = await client.listTree();
       setTree(refreshedTree);
+      setVaultVersion((v) => v + 1);
       if (openAfter) {
         setActiveNote(created);
         setContent(created.content);
@@ -450,10 +574,12 @@ export default function App() {
           viewMode: prev.viewMode === 'read' ? 'write' : prev.viewMode,
         }));
         requestAnimationFrame(() => textareaRef.current?.focus());
+      } else {
+        showToast('success', `"${created.name}" oluşturuldu.`);
       }
       return created;
     },
-    [client, flushPendingWrite, updateLayout],
+    [client, flushPendingWrite, showToast, updateLayout],
   );
 
   const handleUploadImageFile = useCallback(
@@ -470,13 +596,14 @@ export default function App() {
         const refreshedAssets = await client.listAssets().catch(() => []);
         setAssets(refreshedAssets);
         setErrorMessage(null);
+        showToast('success', `Görsel eklendi: ${saved.fileName}`);
         return saved;
       } catch (err) {
         setErrorMessage(err instanceof Error ? err.message : 'Görsel eklenemedi.');
         return null;
       }
     },
-    [client],
+    [client, showToast],
   );
 
   const handlePickNativeImage = useMemo(() => {
@@ -487,6 +614,7 @@ export default function App() {
         if (saved) {
           const refreshedAssets = await client.listAssets().catch(() => []);
           setAssets(refreshedAssets);
+          showToast('success', `Görsel eklendi: ${saved.fileName}`);
         }
         return saved;
       } catch (err) {
@@ -494,9 +622,9 @@ export default function App() {
         return null;
       }
     };
-  }, [client]);
+  }, [client, showToast]);
 
-  const handleCreateEntry = useCallback(
+  const handleNameDialogSubmit = useCallback(
     async (name: string) => {
       if (!client) return;
       if (nameDialog.mode === 'note') {
@@ -504,6 +632,7 @@ export default function App() {
         const created = await client.createNote(nameDialog.targetFolder, name);
         const { tree: refreshedTree } = await client.listTree();
         setTree(refreshedTree);
+        setVaultVersion((v) => v + 1);
         setActiveNote(created);
         setContent(created.content);
         setWorkspaceView('editor');
@@ -515,22 +644,110 @@ export default function App() {
           viewMode: prev.viewMode === 'read' ? 'write' : prev.viewMode,
         }));
         requestAnimationFrame(() => textareaRef.current?.focus());
-      } else {
+      } else if (nameDialog.mode === 'folder') {
         await client.createFolder(nameDialog.targetFolder, name);
         const { tree: refreshedTree } = await client.listTree();
         setTree(refreshedTree);
+        setVaultVersion((v) => v + 1);
         setNameDialog({ open: false, mode: 'folder', targetFolder: '' });
+        showToast('success', `"${name}" klasörü oluşturuldu.`);
+      } else if (nameDialog.mode === 'rename' && nameDialog.renameNode) {
+        const target = nameDialog.renameNode;
+        await flushPendingWrite();
+        const renamed = await client.renameEntry(target.path, name);
+        const { tree: refreshedTree } = await client.listTree();
+        setTree(refreshedTree);
+        setVaultVersion((v) => v + 1);
+
+        setActiveNote((prev) => {
+          if (!prev) return prev;
+          if (prev.path === target.path) {
+            updateLayout({ activeNotePath: renamed.path });
+            return { ...prev, path: renamed.path, name: renamed.name, title: renamed.title };
+          }
+          if (target.type === 'folder' && prev.path.startsWith(`${target.path}/`)) {
+            const nextPath = `${renamed.path}${prev.path.slice(target.path.length)}`;
+            updateLayout({ activeNotePath: nextPath });
+            return { ...prev, path: nextPath };
+          }
+          return prev;
+        });
+
+        setNameDialog({ open: false, mode: 'note', targetFolder: '' });
+        showToast('success', `"${renamed.name}" olarak yeniden adlandırıldı.`);
       }
     },
-    [client, flushPendingWrite, nameDialog, updateLayout],
+    [client, flushPendingWrite, nameDialog, showToast, updateLayout],
+  );
+
+  const handleMoveEntry = useCallback(
+    async (sourcePath: string, targetFolder: string) => {
+      if (!client) return;
+      await flushPendingWrite();
+      try {
+        const moved = await client.moveEntry(sourcePath, targetFolder);
+        if (moved.path === sourcePath) return;
+        const { tree: refreshedTree } = await client.listTree();
+        setTree(refreshedTree);
+        setVaultVersion((v) => v + 1);
+
+        setActiveNote((prev) => {
+          if (!prev) return prev;
+          if (prev.path === sourcePath) {
+            updateLayout({ activeNotePath: moved.path });
+            return { ...prev, path: moved.path, name: moved.name, title: moved.title };
+          }
+          if (prev.path.startsWith(`${sourcePath}/`)) {
+            const nextPath = `${moved.path}${prev.path.slice(sourcePath.length)}`;
+            updateLayout({ activeNotePath: nextPath });
+            return { ...prev, path: nextPath };
+          }
+          return prev;
+        });
+
+        showToast(
+          'success',
+          targetFolder
+            ? `"${moved.name}" → ${targetFolder}/ klasörüne taşındı.`
+            : `"${moved.name}" kök klasöre taşındı.`,
+        );
+      } catch (err) {
+        showToast('error', err instanceof Error ? err.message : 'Öğe taşınamadı.');
+      }
+    },
+    [client, flushPendingWrite, showToast, updateLayout],
+  );
+
+  const handleDuplicateNote = useCallback(
+    async (node: VaultNode) => {
+      if (!client || node.type !== 'file') return;
+      await flushPendingWrite();
+      try {
+        const dup = await client.duplicateNote(node.path);
+        const { tree: refreshedTree } = await client.listTree();
+        setTree(refreshedTree);
+        setVaultVersion((v) => v + 1);
+        setActiveNote(dup);
+        setContent(dup.content);
+        setWorkspaceView('editor');
+        setSaveState('saved');
+        updateLayout({ activeNotePath: dup.path });
+        showToast('success', `"${dup.name}" oluşturuldu.`);
+      } catch (err) {
+        showToast('error', err instanceof Error ? err.message : 'Not çoğaltılamadı.');
+      }
+    },
+    [client, flushPendingWrite, showToast, updateLayout],
   );
 
   const handleDeleteConfirm = useCallback(async () => {
     if (!client || !deleteTarget) return;
     const targetPath = deleteTarget.path;
+    const targetName = deleteTarget.name;
+    const current = activeNoteRef.current;
     const isDeletingActive =
-      activeNote &&
-      (activeNote.path === targetPath || activeNote.path.startsWith(`${targetPath}/`));
+      current &&
+      (current.path === targetPath || current.path.startsWith(`${targetPath}/`));
 
     if (isDeletingActive) {
       pendingWriteRef.current = null;
@@ -541,10 +758,17 @@ export default function App() {
     }
 
     try {
-      await client.deleteEntry(targetPath);
+      const res = await client.deleteEntry(targetPath);
       const { tree: refreshedTree } = await client.listTree();
       setTree(refreshedTree);
+      setVaultVersion((v) => v + 1);
       setDeleteTarget(null);
+      showToast(
+        'info',
+        res.trashed
+          ? `"${targetName}" Çöp Kutusuna taşındı.`
+          : `"${targetName}" silindi.`,
+      );
 
       if (isDeletingActive) {
         const remaining = flattenFiles(refreshedTree);
@@ -560,25 +784,28 @@ export default function App() {
       setErrorMessage(err instanceof Error ? err.message : 'Silme işlemi başarısız oldu.');
       setDeleteTarget(null);
     }
-  }, [client, deleteTarget, activeNote, openNote, updateLayout]);
+  }, [client, deleteTarget, openNote, showToast, updateLayout]);
 
   const handleRenameActiveNote = useCallback(
     async (newTitle: string) => {
-      if (!client || !activeNote) return;
+      const current = activeNoteRef.current;
+      if (!client || !current) return;
       await flushPendingWrite();
       try {
-        const renamed = await client.renameEntry(activeNote.path, newTitle);
+        const renamed = await client.renameEntry(current.path, newTitle);
         const { tree: refreshedTree } = await client.listTree();
         setTree(refreshedTree);
+        setVaultVersion((v) => v + 1);
         setActiveNote((prev) =>
           prev ? { ...prev, path: renamed.path, name: renamed.name, title: renamed.title } : prev,
         );
         updateLayout({ activeNotePath: renamed.path });
+        showToast('success', `"${renamed.name}" olarak kaydedildi.`);
       } catch (err) {
         setErrorMessage(err instanceof Error ? err.message : 'Yeniden adlandırılamadı.');
       }
     },
-    [client, activeNote, flushPendingWrite, updateLayout],
+    [client, flushPendingWrite, showToast, updateLayout],
   );
 
   const handleTogglePin = useCallback(
@@ -588,29 +815,104 @@ export default function App() {
         const result = await client.togglePin(relativePath);
         const { tree: refreshedTree } = await client.listTree();
         setTree(refreshedTree);
-        if (activeNote && activeNote.path === relativePath) {
-          setActiveNote({ ...activeNote, pinned: result.pinned });
-        }
+        setActiveNote((prev) =>
+          prev && prev.path === relativePath ? { ...prev, pinned: result.pinned } : prev,
+        );
       } catch (err) {
         setErrorMessage(err instanceof Error ? err.message : 'Sabitleme güncellenemedi.');
       }
     },
-    [client, activeNote],
+    [client],
   );
 
   const handleSelectVaultFolder = useCallback(async () => {
     if (!client) return;
-    await flushPendingWrite();
-    const nextInfo = await client.selectVaultFolder();
-    if (nextInfo) {
-      await loadVault();
+    try {
+      await flushPendingWrite();
+      const nextInfo = await client.selectVaultFolder();
+      if (nextInfo) {
+        await loadVault();
+        showToast('success', `Kasa değiştirildi: ${nextInfo.vaultName}`);
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Kasa klasörü değiştirilemedi.');
     }
-  }, [client, flushPendingWrite, loadVault]);
+  }, [client, flushPendingWrite, loadVault, showToast]);
 
-  const handleRevealVault = useCallback(() => {
+  const handleResetPortableVault = useCallback(async () => {
     if (!client) return;
-    void client.revealInFolder(activeNote?.path);
-  }, [client, activeNote?.path]);
+    try {
+      await flushPendingWrite();
+      const nextInfo = await client.resetToPortableVault();
+      if (nextInfo) {
+        await loadVault();
+        showToast('success', 'Varsayılan taşınabilir kasaya dönüldü.');
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Taşınabilir kasaya geçilemedi.');
+    }
+  }, [client, flushPendingWrite, loadVault, showToast]);
+
+  const handleRevealEntry = useCallback(
+    (relativePath?: string) => {
+      if (!client) return;
+      void client.revealInFolder(relativePath ?? activeNoteRef.current?.path);
+    },
+    [client],
+  );
+
+  const buildActiveExportHtml = useCallback((): string => {
+    const current = activeNoteRef.current;
+    if (!current) return '';
+    if (isPlainTextNote(current.name)) {
+      const escaped = renderPlainTextToHtml(content);
+      return `<pre style="white-space:pre-wrap;font-family:ui-monospace,monospace;">${escaped}</pre>`;
+    }
+    return renderMarkdownToHtml(content, { resolveAssetUrl: resolveVaultAssetUrl });
+  }, [content]);
+
+  const handleExportPdf = useCallback(async () => {
+    const current = activeNoteRef.current;
+    if (!client || !current) return;
+    setExporting(true);
+    try {
+      await flushPendingWrite();
+      const htmlBody = buildActiveExportHtml();
+      const res = await client.exportNotePdf(current.title, htmlBody, layout.theme);
+      if (res.exported) {
+        showToast('success', 'PDF dosyası başarıyla dışa aktarıldı.');
+      }
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'PDF dışa aktarılamadı.');
+    } finally {
+      setExporting(false);
+    }
+  }, [buildActiveExportHtml, client, flushPendingWrite, layout.theme, showToast]);
+
+  const handleExportHtml = useCallback(async () => {
+    const current = activeNoteRef.current;
+    if (!client || !current) return;
+    setExporting(true);
+    try {
+      await flushPendingWrite();
+      const htmlBody = buildActiveExportHtml();
+      const res = await client.exportNoteHtml(current.title, htmlBody, layout.theme);
+      if (res.exported) {
+        showToast('success', 'HTML belgesi başarıyla dışa aktarıldı.');
+      }
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'HTML dışa aktarılamadı.');
+    } finally {
+      setExporting(false);
+    }
+  }, [buildActiveExportHtml, client, flushPendingWrite, layout.theme, showToast]);
+
+  const handleCopyMarkdown = useCallback(() => {
+    if (!navigator.clipboard) return;
+    void navigator.clipboard.writeText(content).then(() => {
+      showToast('success', 'Not içeriği panoya kopyalandı.');
+    });
+  }, [content, showToast]);
 
   const toggleFocusMode = useCallback(() => {
     updateLayout((prev) => {
@@ -672,17 +974,62 @@ export default function App() {
         return;
       }
       if (!client) return;
-      await flushPendingWrite();
-      const created = await client.createNote('', target);
-      const { tree: refreshedTree } = await client.listTree();
-      setTree(refreshedTree);
-      setActiveNote(created);
-      setContent(created.content);
-      setWorkspaceView('editor');
-      setSaveState('saved');
-      updateLayout({ activeNotePath: created.path });
+      try {
+        await flushPendingWrite();
+        const created = await client.createNote('', target);
+        const { tree: refreshedTree } = await client.listTree();
+        setTree(refreshedTree);
+        setVaultVersion((v) => v + 1);
+        setActiveNote(created);
+        setContent(created.content);
+        setWorkspaceView('editor');
+        setSaveState('saved');
+        updateLayout({ activeNotePath: created.path });
+        showToast('success', `"${created.name}" oluşturuldu.`);
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : 'Bağlantılı not oluşturulamadı.');
+      }
     },
-    [tree, openNote, client, flushPendingWrite, updateLayout],
+    [tree, openNote, client, flushPendingWrite, showToast, updateLayout],
+  );
+
+  // Synchronized Split View scrolling (guarded to avoid feedback loops)
+  const syncFromEditor = useCallback(
+    (fraction: number) => {
+      if (!layout.scrollSync || layout.viewMode !== 'split') return;
+      if (scrollSyncSourceRef.current === 'reader') return;
+      const reader = readerContainerRef.current;
+      if (!reader) return;
+      scrollSyncSourceRef.current = 'editor';
+      const maxScroll = reader.scrollHeight - reader.clientHeight;
+      if (maxScroll > 0) {
+        reader.scrollTop = fraction * maxScroll;
+      }
+      if (scrollSyncUnlockTimerRef.current) window.clearTimeout(scrollSyncUnlockTimerRef.current);
+      scrollSyncUnlockTimerRef.current = window.setTimeout(() => {
+        scrollSyncSourceRef.current = null;
+      }, 60);
+    },
+    [layout.scrollSync, layout.viewMode],
+  );
+
+  const syncFromReader = useCallback(
+    (fraction: number) => {
+      if (!layout.scrollSync || layout.viewMode !== 'split') return;
+      if (scrollSyncSourceRef.current === 'editor') return;
+      const editor = textareaRef.current;
+      if (!editor) return;
+      scrollSyncSourceRef.current = 'reader';
+      const maxScroll = editor.scrollHeight - editor.clientHeight;
+      if (maxScroll > 0) {
+        editor.scrollTop = fraction * maxScroll;
+      }
+      if (scrollSyncUnlockTimerRef.current) window.clearTimeout(scrollSyncUnlockTimerRef.current);
+      scrollSyncUnlockTimerRef.current = window.setTimeout(() => {
+        scrollSyncSourceRef.current = null;
+      }, 60);
+    },
+    [layout.scrollSync, layout.viewMode],
   );
 
   // In-note text search matches & navigation
@@ -734,12 +1081,33 @@ export default function App() {
       if (!mod) return;
       const key = e.key.toLowerCase();
 
-      if (key === 'r') {
+      if (key === 's') {
+        e.preventDefault();
+        void handleManualSave();
+      } else if (key === 'r') {
         e.preventDefault();
         void refreshVault();
       } else if (key === 'k' || key === 'p') {
         e.preventDefault();
         setCommandPaletteOpen((open) => !open);
+      } else if (key === '/' || key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((open) => !open);
+      } else if (key === '=' || key === '+') {
+        e.preventDefault();
+        updateLayout((prev) => ({
+          ...prev,
+          editorFontSize: clampFontSize(prev.editorFontSize + 1),
+        }));
+      } else if (key === '-') {
+        e.preventDefault();
+        updateLayout((prev) => ({
+          ...prev,
+          editorFontSize: clampFontSize(prev.editorFontSize - 1),
+        }));
+      } else if (key === '0') {
+        e.preventDefault();
+        updateLayout({ editorFontSize: 15 });
       } else if (key === '\\') {
         e.preventDefault();
         updateLayout((prev) => ({
@@ -792,6 +1160,7 @@ export default function App() {
     };
   }, [
     activeNote,
+    handleManualSave,
     openHomeScreen,
     refreshVault,
     toggleFocusMode,
@@ -799,26 +1168,27 @@ export default function App() {
     workspaceView,
   ]);
 
-  // Derived document analysis
-  const headings = useMemo(() => extractHeadings(content), [content]);
-  const stats = useMemo(() => computeDocumentStats(content), [content]);
+  // Derived document analysis (deferred for smooth 60fps typing on large documents)
+  const headings = useMemo(() => extractHeadings(deferredContent), [deferredContent]);
+  const stats = useMemo(() => computeDocumentStats(deferredContent), [deferredContent]);
   const outgoingLinks = useMemo(
     () =>
-      extractWikiLinks(content).map((target) => ({
+      extractWikiLinks(deferredContent).map((target) => ({
         target,
         matchedNode: findNoteByWikiTarget(tree, target),
       })),
-    [content, tree],
+    [deferredContent, tree],
   );
 
   if (electronBlocked) {
     return (
       <main className="flex h-full items-center justify-center bg-[#FAF9F6] p-6 text-center text-[#1A1918] dark:bg-[#121316] dark:text-[#ECEAE4]">
         <div className="max-w-md space-y-3">
+          <NotisLogo className="mx-auto h-12 w-12" />
           <h1 className="text-xl font-bold tracking-tight">Notis Masaüstü Uygulaması</h1>
           <p className="text-sm text-[#5C5852] dark:text-[#A39F96]">
             Notis yalnızca Electron masaüstü uygulaması olarak çalışır. Uygulamayı başlatmak için{' '}
-            <code className="font-code text-xs">npm run electron:start</code> komutunu kullanın.
+            <code className="font-code text-xs">pnpm run electron:start</code> komutunu kullanın.
           </p>
         </div>
       </main>
@@ -875,6 +1245,10 @@ export default function App() {
     [updateLayout],
   );
 
+  const openLightbox = useCallback((src: string, alt: string) => {
+    setLightbox({ src, alt });
+  }, []);
+
   return (
     <div className="flex h-full w-full overflow-hidden bg-[#FAF9F6] text-[#1A1918] dark:bg-[#121316] dark:text-[#ECEAE4]">
       {/* Left Collapsible & Resizable Sidebar */}
@@ -901,10 +1275,21 @@ export default function App() {
             onRequestNewFolder={(parentPath) =>
               setNameDialog({ open: true, mode: 'folder', targetFolder: parentPath })
             }
+            onRequestRename={(node) =>
+              setNameDialog({
+                open: true,
+                mode: 'rename',
+                targetFolder: '',
+                renameNode: node,
+              })
+            }
+            onRequestDuplicate={(node) => void handleDuplicateNote(node)}
+            onMoveEntry={(src, dst) => void handleMoveEntry(src, dst)}
             onRequestDelete={(node) => setDeleteTarget(node)}
             onTogglePin={(p) => void handleTogglePin(p)}
             onSelectVaultFolder={() => void handleSelectVaultFolder()}
-            onRevealVault={handleRevealVault}
+            onResetPortableVault={() => void handleResetPortableVault()}
+            onRevealEntry={handleRevealEntry}
           />
           <ResizeHandle
             ariaLabel="Sol panel genişliğini ayarla"
@@ -933,9 +1318,11 @@ export default function App() {
           theme={layout.theme}
           saveState={saveState}
           refreshing={refreshing}
+          exporting={exporting}
           isMacElectron={isMacElectron}
           onOpenHome={() => void openHomeScreen()}
           onRefreshVault={() => void refreshVault()}
+          onManualSave={() => void handleManualSave()}
           onChangeViewMode={(mode: ViewMode) => updateLayout({ viewMode: mode })}
           onToggleLeftSidebar={() =>
             updateLayout((prev) => ({
@@ -963,6 +1350,9 @@ export default function App() {
             if (activeNote) void handleTogglePin(activeNote.path);
           }}
           onRenameActiveNote={handleRenameActiveNote}
+          onExportPdf={() => void handleExportPdf()}
+          onExportHtml={() => void handleExportHtml()}
+          onCopyMarkdown={handleCopyMarkdown}
           onOpenCommandPalette={() => setCommandPaletteOpen(true)}
         />
 
@@ -1007,12 +1397,13 @@ export default function App() {
         {/* Main Viewport: Home Screen OR Editor / Split / Reader */}
         <main className="flex min-h-0 flex-1 overflow-hidden">
           {loading ? (
-            <div className="flex flex-1 items-center justify-center text-sm text-[#8A857D] dark:text-[#7D7A73]">
-              Yerel kasa yükleniyor…
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-[#8A857D] dark:text-[#7D7A73]">
+              <NotisLogo className="h-9 w-9 animate-pulse" />
+              <span>Yerel kasa yükleniyor…</span>
             </div>
           ) : isHomeView ? (
             <HomeScreen
-              vaultName={vaultInfo?.vaultName ?? 'Notis Kasa'}
+              vaultInfo={vaultInfo}
               tree={tree}
               assets={assets}
               refreshing={refreshing}
@@ -1023,6 +1414,9 @@ export default function App() {
                 setNameDialog({ open: true, mode: 'note', targetFolder: '' })
               }
               onTogglePin={(p) => void handleTogglePin(p)}
+              onRequestDelete={(node) => setDeleteTarget(node)}
+              onRevealVault={() => handleRevealEntry('')}
+              onOpenLightbox={openLightbox}
             />
           ) : !activeNote ? (
             <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
@@ -1036,7 +1430,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setNameDialog({ open: true, mode: 'note', targetFolder: '' })}
-                className="mt-5 flex items-center gap-2 rounded-md bg-[#1D4ED8] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
+                className="mt-5 flex items-center gap-2 rounded-lg bg-[#1D4ED8] px-4 py-2 text-xs font-medium text-white shadow-xs transition-colors hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#1D4ED8]"
               >
                 <FilePlus className="h-4 w-4" />
                 <span>İlk Notu Oluştur</span>
@@ -1049,6 +1443,7 @@ export default function App() {
                   content={content}
                   isPlainText={activeIsPlainText}
                   editorFont={layout.editorFont}
+                  editorFontSize={layout.editorFontSize}
                   showFormattingToolbar={layout.formattingToolbarOpen}
                   showLineNumbers={layout.lineNumbersVisible}
                   isSplit={layout.viewMode === 'split'}
@@ -1056,6 +1451,7 @@ export default function App() {
                   textareaRef={textareaRef}
                   onChange={handleContentChange}
                   onCursorChange={(line, column) => setCursor({ line, column })}
+                  onEditorScroll={layout.viewMode === 'split' ? syncFromEditor : undefined}
                   onUploadImageFile={handleUploadImageFile}
                   onPickNativeImage={handlePickNativeImage}
                 />
@@ -1081,8 +1477,9 @@ export default function App() {
 
               {(layout.viewMode === 'read' || layout.viewMode === 'split') && (
                 <MarkdownReader
-                  content={content}
+                  content={deferredContent}
                   isPlainText={activeIsPlainText}
+                  fontSize={layout.editorFontSize}
                   isSplit={layout.viewMode === 'split'}
                   splitWidthPercent={
                     layout.viewMode === 'split' ? 100 - effectiveSplitRatio : undefined
@@ -1091,8 +1488,11 @@ export default function App() {
                   highlightQuery={inNoteSearchOpen ? inNoteQuery : ''}
                   highlightCaseSensitive={inNoteCaseSensitive}
                   activeHighlightIndex={inNoteSearchOpen ? inNoteMatchIndex : -1}
+                  onReaderScroll={layout.viewMode === 'split' ? syncFromReader : undefined}
                   onToggleTask={handleToggleTask}
                   onClickWikiLink={(target) => void handleOpenOrCreateWikiLink(target)}
+                  onOpenLightbox={openLightbox}
+                  onCopyCodeSuccess={() => showToast('success', 'Kod panoya kopyalandı.')}
                 />
               )}
             </div>
@@ -1154,17 +1554,28 @@ export default function App() {
                 lineNumbersVisible: !prev.lineNumbersVisible,
               }))
             }
+            onToggleScrollSync={() =>
+              updateLayout((prev) => ({
+                ...prev,
+                scrollSync: !prev.scrollSync,
+              }))
+            }
             onToggleFocusMode={toggleFocusMode}
             onChangeEditorFont={(font: EditorFont) => updateLayout({ editorFont: font })}
+            onChangeFontSize={(size: number) =>
+              updateLayout({ editorFontSize: clampFontSize(size) })
+            }
+            onOpenShortcuts={() => setShortcutsOpen(true)}
           />
         </>
       )}
 
-      {/* Command Palette & Dialogs */}
+      {/* Command Palette, Lightbox, Shortcuts, Toasts & Dialogs */}
       <CommandPalette
         open={commandPaletteOpen}
         tree={tree}
         theme={layout.theme}
+        hasActiveNote={Boolean(activeNote)}
         onClose={() => setCommandPaletteOpen(false)}
         onOpenHome={() => void openHomeScreen()}
         onRefreshVault={() => void refreshVault()}
@@ -1198,14 +1609,21 @@ export default function App() {
             theme: prev.theme === 'dark' ? 'light' : 'dark',
           }))
         }
+        onExportPdf={() => void handleExportPdf()}
+        onExportHtml={() => void handleExportHtml()}
+        onSelectVaultFolder={() => void handleSelectVaultFolder()}
+        onRevealVault={() => handleRevealEntry('')}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
       />
 
       <NamePromptDialog
         open={nameDialog.open}
         mode={nameDialog.mode}
         targetFolder={nameDialog.targetFolder}
+        initialValue={nameDialog.renameNode?.title ?? ''}
+        renameTargetType={nameDialog.renameNode?.type ?? 'file'}
         onCancel={() => setNameDialog((prev) => ({ ...prev, open: false }))}
-        onSubmit={handleCreateEntry}
+        onSubmit={handleNameDialogSubmit}
       />
 
       <DeleteConfirmDialog
@@ -1213,6 +1631,20 @@ export default function App() {
         onCancel={() => setDeleteTarget(null)}
         onConfirm={handleDeleteConfirm}
       />
+
+      <ShortcutsModal
+        open={shortcutsOpen}
+        isMac={isMacElectron}
+        onClose={() => setShortcutsOpen(false)}
+      />
+
+      <ImageLightbox
+        src={lightbox.src}
+        alt={lightbox.alt}
+        onClose={() => setLightbox({ src: null, alt: '' })}
+      />
+
+      <ToastNotice toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

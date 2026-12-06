@@ -13,7 +13,7 @@ interface EditorFooterProps {
   onToggleFormattingToolbar: () => void;
 }
 
-export const EditorFooter: React.FC<EditorFooterProps> = ({
+export const EditorFooter: React.FC<EditorFooterProps> = React.memo(({
   stats,
   cursor,
   saveState,
@@ -70,4 +70,4 @@ export const EditorFooter: React.FC<EditorFooterProps> = ({
       </div>
     </footer>
   );
-};
+});

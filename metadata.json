@@ -1,6 +1,0 @@
-{
-  "name": "Notis",
-  "description": "Tamamen yerel, hesap gerektirmeyen, tüm notları Markdown formatında cihazda saklayan modüler Electron not tutma uygulaması.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

@@ -42,6 +42,8 @@ export interface WorkspaceLayout {
   splitRatio: number;
   formattingToolbarOpen: boolean;
   lineNumbersVisible: boolean;
+  scrollSync: boolean;
+  editorFontSize: number;
   focusMode: boolean;
   viewMode: ViewMode;
   editorFont: EditorFont;
@@ -54,6 +56,9 @@ export interface VaultInfo {
   vaultName: string;
   runtime: 'electron';
   platform: string;
+  portable: boolean;
+  portableRoot?: string;
+  usingDefaultPortableVault?: boolean;
 }
 
 export interface VaultMeta {
@@ -76,23 +81,38 @@ export interface VaultAsset {
   updatedAt: number;
 }
 
+export interface ExportResult {
+  exported: boolean;
+  filePath?: string;
+  canceled?: boolean;
+}
+
 export interface NotisElectronAPI {
+  initialTheme?: ThemeMode;
   getVaultInfo(): Promise<VaultInfo>;
   selectVaultFolder(): Promise<VaultInfo | null>;
+  resetToPortableVault(): Promise<VaultInfo | null>;
   listTree(): Promise<{ tree: VaultNode[]; meta: VaultMeta }>;
   readNote(relativePath: string): Promise<NoteDocument>;
   writeNote(relativePath: string, content: string): Promise<{ updatedAt: number; size: number }>;
+  writeNoteSync(relativePath: string, content: string): boolean;
   createNote(folderPath: string, title: string, initialContent?: string): Promise<NoteDocument>;
+  duplicateNote(relativePath: string): Promise<NoteDocument>;
   createFolder(parentPath: string, folderName: string): Promise<{ path: string; name: string }>;
   renameEntry(oldPath: string, newName: string): Promise<{ path: string; name: string; title: string }>;
-  deleteEntry(relativePath: string): Promise<{ deleted: boolean }>;
+  moveEntry(oldPath: string, targetFolder: string): Promise<{ path: string; name: string; title: string }>;
+  deleteEntry(relativePath: string): Promise<{ deleted: boolean; trashed?: boolean }>;
   togglePin(relativePath: string): Promise<{ pinned: boolean; pinnedPaths: string[] }>;
   saveLayout(layout: Partial<WorkspaceLayout>): Promise<{ saved: boolean }>;
+  saveLayoutSync(layout: Partial<WorkspaceLayout>): boolean;
   searchVault(query: string): Promise<SearchHit[]>;
+  findBacklinks(notePath: string, noteTitle: string): Promise<VaultNode[]>;
   saveImageAsset(fileName: string, dataBase64: string): Promise<VaultAsset>;
   pickAndSaveImage?(): Promise<VaultAsset | null>;
   listAssets(): Promise<VaultAsset[]>;
   revealInFolder(relativePath?: string): Promise<{ ok: boolean }>;
+  exportNoteHtml(title: string, htmlBody: string, theme: ThemeMode): Promise<ExportResult>;
+  exportNotePdf(title: string, htmlBody: string, theme: ThemeMode): Promise<ExportResult>;
 }
 
 declare global {

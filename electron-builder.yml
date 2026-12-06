@@ -1,23 +1,34 @@
 appId: com.notis.markdown
 productName: Notis
 asar: true
+compression: maximum
+electronLanguages:
+  - tr
+  - en-US
 directories:
   output: release
+  buildResources: build
 files:
   - dist-electron/**/*
   - package.json
   - "!node_modules/**/*"
 mac:
+  icon: build/icon.png
   category: public.app-category.productivity
   target:
     - dmg
     - zip
 win:
+  icon: build/icon.ico
+  requestedExecutionLevel: asInvoker
   target:
-    - nsis
     - portable
+portable:
+  artifactName: "Notis-${version}-Windows-Portable.exe"
+  unpackDirName: "Notis-Runtime"
 linux:
+  icon: build/icon.png
   category: Office
+  executableName: notis
   target:
-    - AppImage
-    - deb
+    - dir

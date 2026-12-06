@@ -13,7 +13,13 @@ async function buildElectron() {
   // 1. Build Electron renderer UI (offline CSP injected automatically)
   execSync('npx vite build', { cwd: root, stdio: 'inherit' });
 
-  // 2. Bundle Electron main & preload scripts
+  // 2. Copy app icon so BrowserWindow uses custom Notis icon at runtime
+  const iconSource = path.join(root, 'build', 'icon.png');
+  if (fs.existsSync(iconSource)) {
+    fs.copyFileSync(iconSource, path.join(outDir, 'icon.png'));
+  }
+
+  // 3. Bundle Electron main & preload scripts
   const sharedEsbuild = {
     bundle: true,
     platform: 'node',
