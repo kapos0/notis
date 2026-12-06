@@ -186,9 +186,21 @@ export default function App() {
     };
   }, []);
 
-  // Sync Tailwind v4 dark class on <html>
+  // Sync Tailwind v4 dark class on <html> atomically without staggered transition flash
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', layout.theme === 'dark');
+    const root = document.documentElement;
+    const isDark = layout.theme === 'dark';
+    if (root.classList.contains('dark') === isDark) return;
+    root.classList.add('notis-theme-switching');
+    root.classList.toggle('dark', isDark);
+    void root.offsetHeight;
+    const raf = requestAnimationFrame(() => {
+      root.classList.remove('notis-theme-switching');
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      root.classList.remove('notis-theme-switching');
+    };
   }, [layout.theme]);
 
   const persistLayoutPatch = useCallback(

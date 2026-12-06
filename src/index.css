@@ -38,6 +38,13 @@
   -webkit-app-region: no-drag;
 }
 
+/* Instant atomic theme switch without staggered light/dark color transition flash */
+.notis-theme-switching *,
+.notis-theme-switching *::before,
+.notis-theme-switching *::after {
+  transition: none !important;
+}
+
 /* Smooth subtle desktop UI transitions */
 @keyframes notisFadeIn {
   from {
@@ -402,7 +409,7 @@
 }
 
 /* Inline & Fenced Code Blocks */
-.notis-prose code {
+.notis-prose :not(pre) > code {
   font-family: var(--font-mono);
   font-size: 0.85em;
   padding: 0.14rem 0.38rem;
@@ -411,7 +418,7 @@
   color: #1e293b;
 }
 
-.dark .notis-prose code {
+.dark .notis-prose :not(pre) > code {
   background-color: #21242c;
   color: #e2e8f0;
 }
@@ -512,6 +519,7 @@
 }
 
 .notis-prose pre code {
+  font-family: var(--font-mono);
   padding: 0;
   background: transparent;
   font-size: 0.84rem;
@@ -519,6 +527,7 @@
 }
 
 .dark .notis-prose pre code {
+  background: transparent;
   color: #e4e2dc;
 }
 
@@ -543,6 +552,10 @@
   text-align: left;
   padding: 0.6rem 0.85rem;
   border-bottom: 1px solid #e6e3dc;
+}
+
+.notis-prose td code {
+  white-space: nowrap;
 }
 
 .dark .notis-prose th,

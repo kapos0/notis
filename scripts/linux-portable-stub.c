@@ -216,7 +216,7 @@ static int needs_no_sandbox(const char *app_dir) {
 
     if (!userns_blocked) return 0;
 
-    char sandbox_path[PATH_MAX];
+    char sandbox_path[PATH_MAX + 64];
     snprintf(sandbox_path, sizeof(sandbox_path), "%s/chrome-sandbox", app_dir);
     struct stat st;
     if (stat(sandbox_path, &st) == 0 && st.st_uid == 0 && (st.st_mode & S_ISUID)) {
@@ -298,15 +298,15 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    char app_dir[PATH_MAX];
-    char ready_file[PATH_MAX];
-    char exec_bin[PATH_MAX];
+    char app_dir[PATH_MAX + 32];
+    char ready_file[PATH_MAX + 48];
+    char exec_bin[PATH_MAX + 48];
     snprintf(app_dir, sizeof(app_dir), "%s/%s", cache_base, build_id);
     snprintf(ready_file, sizeof(ready_file), "%s/.ready", app_dir);
     snprintf(exec_bin, sizeof(exec_bin), "%s/notis", app_dir);
 
     if (access(ready_file, F_OK) != 0 || access(exec_bin, X_OK) != 0) {
-        char lock_path[PATH_MAX];
+        char lock_path[PATH_MAX + 48];
         snprintf(lock_path, sizeof(lock_path), "%s/.lock-%s", cache_base, build_id);
         int lock_fd = open(lock_path, O_CREAT | O_RDWR, 0600);
         if (lock_fd >= 0) {
@@ -314,7 +314,7 @@ int main(int argc, char **argv) {
         }
 
         if (access(ready_file, F_OK) != 0 || access(exec_bin, X_OK) != 0) {
-            char tmp_dir[PATH_MAX];
+            char tmp_dir[PATH_MAX + 64];
             snprintf(tmp_dir, sizeof(tmp_dir), "%s/%s.tmp.%ld", cache_base, build_id, (long)getpid());
             rm_rf(tmp_dir);
 
@@ -329,7 +329,7 @@ int main(int argc, char **argv) {
                 return 1;
             }
 
-            char tmp_ready[PATH_MAX];
+            char tmp_ready[PATH_MAX + 80];
             snprintf(tmp_ready, sizeof(tmp_ready), "%s/.ready", tmp_dir);
             int rfd = open(tmp_ready, O_CREAT | O_WRONLY | O_TRUNC, 0644);
             if (rfd >= 0) close(rfd);

@@ -156,12 +156,12 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
   return (
     <header
-      className={`flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#E6E3DC] bg-[#FAF9F6] px-3 transition-colors dark:border-[#262932] dark:bg-[#121316] ${
+      className={`@container flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#E6E3DC] bg-[#FAF9F6] px-2.5 transition-colors dark:border-[#262932] dark:bg-[#121316] ${
         isMacElectron ? 'app-drag-region' : ''
       } ${isMacElectron && !leftSidebarOpen ? 'pl-20' : ''}`}
     >
       {/* Left: Modular Left Sidebar Toggle + Document Breadcrumb */}
-      <div className="app-no-drag flex min-w-0 flex-1 items-center gap-2">
+      <div className="app-no-drag flex min-w-0 flex-1 items-center gap-1.5">
         <button
           type="button"
           onClick={onToggleLeftSidebar}
@@ -189,20 +189,20 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           </button>
         )}
 
-        <div className="flex min-w-0 items-center gap-1.5 text-sm">
+        <div className="flex min-w-0 flex-1 items-center gap-1 text-sm">
           {isHomeView ? (
             <span className="truncate text-sm font-semibold text-[#1A1918] dark:text-[#F6F4EF]">
               Ana Ekran
             </span>
           ) : (
             <>
-              <span className="hidden truncate text-xs text-[#8A857D] xl:inline dark:text-[#7D7A73]">
+              <span className="hidden max-w-[120px] shrink-0 truncate text-xs text-[#8A857D] @4xl:inline dark:text-[#7D7A73]">
                 {folderBreadcrumb}
               </span>
               {activeNote && (
                 <>
                   <span
-                    className="hidden text-xs text-[#C4BFB5] xl:inline dark:text-[#3A3E4B]"
+                    className="hidden shrink-0 text-xs text-[#C4BFB5] @4xl:inline dark:text-[#3A3E4B]"
                     aria-hidden="true"
                   >
                     /
@@ -219,17 +219,17 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                         if (e.key === 'Enter') void commitRename();
                         if (e.key === 'Escape') setEditingTitle(false);
                       }}
-                      className="h-7 w-52 rounded-md border border-[#1D4ED8] bg-white px-2 text-sm font-medium text-[#1A1918] outline-none dark:border-[#60A5FA] dark:bg-[#181A1F] dark:text-[#ECEAE4]"
+                      className="h-7 w-48 max-w-full rounded-md border border-[#1D4ED8] bg-white px-2 text-sm font-medium text-[#1A1918] outline-none dark:border-[#60A5FA] dark:bg-[#181A1F] dark:text-[#ECEAE4]"
                     />
                   ) : (
                     <button
                       type="button"
                       onClick={startRename}
-                      title="Yeniden adlandırmak için tıklayın"
-                      className="truncate rounded-md px-1.5 py-0.5 text-sm font-semibold text-[#1A1918] transition-colors hover:bg-[#ECE9E2] dark:text-[#ECEAE4] dark:hover:bg-[#1E2128]"
+                      title={`${activeNote.title}${activeExtension} — Yeniden adlandırmak için tıklayın`}
+                      className="min-w-0 truncate rounded-md px-1.5 py-0.5 text-left text-sm font-semibold text-[#1A1918] transition-colors hover:bg-[#ECE9E2] dark:text-[#ECEAE4] dark:hover:bg-[#1E2128]"
                     >
                       {activeNote.title}
-                      <span className="font-code ml-0.5 text-xs font-normal text-[#8A857D] dark:text-[#7D7A73]">
+                      <span className="font-code ml-0.5 hidden text-xs font-normal text-[#8A857D] @3xl:inline dark:text-[#7D7A73]">
                         {activeExtension}
                       </span>
                     </button>
@@ -255,12 +255,9 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                     onClick={onManualSave}
                     title={saveTitle}
                     aria-label={saveTitle}
-                    className="flex h-6 shrink-0 items-center gap-1.5 rounded-full px-1.5 text-[11px] text-[#8A857D] transition-colors hover:bg-[#ECE9E2]/80 dark:text-[#7D7A73] dark:hover:bg-[#1E2128]"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] text-[#8A857D] transition-colors hover:bg-[#ECE9E2]/80 dark:text-[#7D7A73] dark:hover:bg-[#1E2128]"
                   >
                     <span className={`h-2 w-2 rounded-full ${saveDotColor}`} />
-                    {saveState === 'saving' && (
-                      <span className="hidden whitespace-nowrap md:inline">Kaydediliyor…</span>
-                    )}
                   </button>
                 </>
               )}
@@ -411,8 +408,8 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs text-[#5C5852] transition-colors hover:bg-[#ECE9E2] hover:text-[#1A1918] focus-visible:outline-2 focus-visible:outline-[#1D4ED8] dark:text-[#A39F96] dark:hover:bg-[#1E2128] dark:hover:text-[#ECEAE4]"
         >
           <Search className="h-3.5 w-3.5 shrink-0" />
-          <span className="hidden lg:inline">Komutlar</span>
-          <kbd className="font-code hidden rounded border border-[#E2DFD7] bg-[#F3F1EC] px-1 py-0.2 text-[10px] text-[#8A857D] lg:inline dark:border-[#2A2E38] dark:bg-[#181A1F] dark:text-[#6E6B64]">
+          <span className="hidden @4xl:inline">Komutlar</span>
+          <kbd className="font-code hidden rounded border border-[#E2DFD7] bg-[#F3F1EC] px-1 py-0.2 text-[10px] text-[#8A857D] @4xl:inline dark:border-[#2A2E38] dark:bg-[#181A1F] dark:text-[#6E6B64]">
             {isMacElectron ? '⌘K' : 'Ctrl+K'}
           </kbd>
         </button>
