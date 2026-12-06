@@ -3,7 +3,10 @@
     "private": true,
     "version": "1.0.0",
     "description": "Tamamen yerel, hesap gerektirmeyen, tüm notları Markdown formatında cihazda saklayan modüler Electron not uygulaması.",
-    "author": "Notis",
+    "author": {
+        "name": "Mehmet Enes Turhan",
+        "email": "memetenesturhan@gmail.com"
+    },
     "type": "module",
     "main": "dist-electron/main.cjs",
     "scripts": {
