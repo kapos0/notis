@@ -1,6 +1,6 @@
 import React from 'react';
 import { ArrowUpRight, Keyboard, ListTree, Minus, Plus, SlidersHorizontal } from 'lucide-react';
-import type { EditorFont, NoteDocument, VaultNode, WorkspaceLayout } from '../types/notis';
+import type { EditorFont, NoteDocument, ReaderWidth, VaultNode, WorkspaceLayout } from '../types/notis';
 import type { DocumentStats, MarkdownHeading } from '../utils/markdown';
 import { formatBytes, formatRelativeDateTr, isPlainTextNote } from '../utils/vaultTree';
 
@@ -20,6 +20,7 @@ interface RightSidebarProps {
   onToggleScrollSync: () => void;
   onToggleFocusMode: () => void;
   onChangeEditorFont: (font: EditorFont) => void;
+  onChangeReaderWidth: (width: ReaderWidth) => void;
   onChangeFontSize: (nextSize: number) => void;
   onOpenShortcuts: () => void;
 }
@@ -40,6 +41,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = React.memo(({
   onToggleScrollSync,
   onToggleFocusMode,
   onChangeEditorFont,
+  onChangeReaderWidth,
   onChangeFontSize,
   onOpenShortcuts,
 }) => {
@@ -309,6 +311,33 @@ export const RightSidebar: React.FC<RightSidebarProps> = React.memo(({
                   aria-pressed={layout.editorFont === item.id}
                   className={`rounded py-1 text-center text-[11px] font-medium transition-colors ${
                     layout.editorFont === item.id
+                      ? 'bg-[#E7E4DC] text-[#1A1918] dark:bg-[#262932] dark:text-[#F6F4EF]'
+                      : 'text-[#5C5852] hover:text-[#1A1918] dark:text-[#A39F96] dark:hover:text-[#ECEAE4]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="pt-1.5">
+            <div className="mb-1.5 text-[#8A857D] dark:text-[#7D7A73]">Sayfa genişliği</div>
+            <div className="grid grid-cols-3 gap-1 rounded-md border border-[#E2DFD7] bg-[#FAF9F6] p-0.5 dark:border-[#2A2E38] dark:bg-[#121316]">
+              {(
+                [
+                  { id: 'narrow', label: 'Dar' },
+                  { id: 'wide', label: 'Geniş' },
+                  { id: 'full', label: 'Tam' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onChangeReaderWidth(item.id)}
+                  aria-pressed={layout.readerWidth === item.id}
+                  className={`rounded py-1 text-center text-[11px] font-medium transition-colors ${
+                    layout.readerWidth === item.id
                       ? 'bg-[#E7E4DC] text-[#1A1918] dark:bg-[#262932] dark:text-[#F6F4EF]'
                       : 'text-[#5C5852] hover:text-[#1A1918] dark:text-[#A39F96] dark:hover:text-[#ECEAE4]'
                   }`}

@@ -858,6 +858,7 @@ export function renderMarkdownToHtml(
   });
 
   let rawHtml = instance.parse(preprocessed) as string;
+  rawHtml = rawHtml.replace(/<table>([\s\S]*?)<\/table>/g, '<div class="notis-table-wrap"><table>$1</table></div>');
 
   if (footnotes.length > 0) {
     const itemsHtml = footnotes

@@ -23,12 +23,44 @@ win:
   requestedExecutionLevel: asInvoker
   target:
     - portable
+    - nsis
 portable:
   artifactName: "Notis-${version}-Windows-Portable.exe"
   unpackDirName: "Notis-Runtime"
+nsis:
+  artifactName: "Notis-${version}-Windows-Setup.exe"
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Notis
+  deleteAppDataOnUninstall: false
+  installerLanguages:
+    - tr_TR
+    - en_US
+  displayLanguageSelector: false
+  runAfterFinish: true
 linux:
   icon: build/icon.png
   category: Office
   executableName: notis
+  synopsis: Yerel Markdown ve Düz Metin Not Defteri
+  description: Tamamen yerel, hesap gerektirmeyen, tüm notları Markdown (.md) ve düz metin (.txt) formatında cihazda saklayan modern not uygulaması.
+  maintainer: Mehmet Enes Turhan <memetenesturhan@gmail.com>
+  desktop:
+    entry:
+      Name: Notis
+      GenericName: Markdown Not Defteri
+      Comment: Tamamen yerel Markdown ve düz metin not uygulaması
+      Categories: Office;Utility;TextEditor;
+      StartupWMClass: notis
+      Keywords: markdown;notes;not;editor;txt;
   target:
     - dir
+    - deb
+deb:
+  artifactName: "Notis-${version}-Linux-Setup.deb"
+  packageCategory: editors
+  priority: optional

@@ -255,7 +255,7 @@ async function buildStandaloneExportHtml(
       -webkit-font-smoothing: antialiased;
     }
     article {
-      max-width: ${forPdf ? '100%' : '720px'};
+      max-width: ${forPdf ? '100%' : 'min(92vw, 960px)'};
       margin: 0 auto;
     }
     h1, h2, h3, h4, h5, h6 {
@@ -329,10 +329,15 @@ async function buildStandaloneExportHtml(
       border-bottom: 1px solid ${border};
     }
     .notis-code-copy { display: none; }
+    .notis-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin: 1.2rem 0;
+    }
     table {
       width: 100%;
       border-collapse: collapse;
-      margin: 1.2rem 0;
+      margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       font-size: 0.88em;
       break-inside: avoid;
@@ -708,6 +713,25 @@ async function createWindow(savedBounds?: SavedWindowBounds): Promise<void> {
     mainWindow = null;
   });
 
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit') return;
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const response = dialog.showMessageBoxSync(mainWindow, {
+      type: 'error',
+      title: 'Notis',
+      message: 'Uygulama penceresi beklenmedik şekilde sonlandı.',
+      detail: 'Notlarınız yerel diskinizde güvende. Pencereyi yeniden yüklemek ister misiniz?',
+      buttons: ['Yeniden Yükle', 'Kapat'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response === 0) {
+      mainWindow.reload();
+    } else {
+      app.quit();
+    }
+  });
+
   // Open external http(s) links in the OS default browser instead of inside Electron
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://') || url.startsWith('http://')) {
@@ -738,6 +762,10 @@ async function createWindow(savedBounds?: SavedWindowBounds): Promise<void> {
 }
 
 app.setName('Notis');
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[Notis unhandledRejection]', reason);
+});
 
 // Keep native copy/paste & window menus on macOS; hide menu bar on Windows/Linux
 if (process.platform === 'darwin') {

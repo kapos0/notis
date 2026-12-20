@@ -21,7 +21,7 @@ import {
   Superscript,
   Table,
 } from 'lucide-react';
-import type { EditorFont } from '../types/notis';
+import type { EditorFont, ReaderWidth } from '../types/notis';
 import {
   applyMarkdownFormat,
   handleEditorIndent,
@@ -36,6 +36,7 @@ interface MarkdownEditorProps {
   isPlainText?: boolean;
   editorFont: EditorFont;
   editorFontSize: number;
+  readerWidth?: ReaderWidth;
   showFormattingToolbar: boolean;
   showLineNumbers: boolean;
   isSplit: boolean;
@@ -155,6 +156,7 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
   isPlainText = false,
   editorFont,
   editorFontSize,
+  readerWidth = 'wide',
   showFormattingToolbar,
   showLineNumbers,
   isSplit,
@@ -390,7 +392,11 @@ export const MarkdownEditor: React.FC<MarkdownEditorProps> = ({
 
         <div
           className={`mx-auto flex h-full w-full ${
-            isSplit ? 'max-w-none' : 'max-w-[76ch]'
+            isSplit || readerWidth === 'full'
+              ? 'max-w-none'
+              : readerWidth === 'narrow'
+                ? 'max-w-[78ch]'
+                : 'max-w-[1200px]'
           }`}
         >
           {showLineNumbers && (

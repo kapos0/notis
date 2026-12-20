@@ -2,6 +2,8 @@ export type ViewMode = 'write' | 'split' | 'read';
 
 export type EditorFont = 'mono' | 'serif' | 'sans';
 
+export type ReaderWidth = 'narrow' | 'wide' | 'full';
+
 export type ThemeMode = 'light' | 'dark';
 
 export interface VaultNode {
@@ -47,6 +49,7 @@ export interface WorkspaceLayout {
   focusMode: boolean;
   viewMode: ViewMode;
   editorFont: EditorFont;
+  readerWidth: ReaderWidth;
   theme: ThemeMode;
   activeNotePath: string | null;
 }

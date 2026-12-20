@@ -17,10 +17,16 @@
         "electron:dev": "node scripts/build-electron.mjs && ELECTRON_DEV=1 electron dist-electron/main.cjs",
         "electron:start": "node scripts/build-electron.mjs && electron dist-electron/main.cjs",
         "electron:dist": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml",
-        "electron:dist:win": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --win portable",
+        "electron:dist:win": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --win portable nsis",
+        "electron:dist:win:portable": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --win portable",
+        "electron:dist:win:setup": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --win nsis",
         "electron:dist:mac": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --mac",
-        "electron:dist:linux": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --linux dir && node scripts/build-linux-portable.mjs",
-        "dist:portable": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --win portable && electron-builder --config electron-builder.yml --linux dir && node scripts/build-linux-portable.mjs"
+        "electron:dist:linux": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --linux dir deb && node scripts/build-linux-portable.mjs",
+        "electron:dist:linux:portable": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --linux dir && node scripts/build-linux-portable.mjs",
+        "electron:dist:linux:setup": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --linux deb",
+        "dist:portable": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --win portable && electron-builder --config electron-builder.yml --linux dir && node scripts/build-linux-portable.mjs",
+        "dist:setup": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --win nsis && electron-builder --config electron-builder.yml --linux deb",
+        "dist:all": "node scripts/build-electron.mjs && electron-builder --config electron-builder.yml --win portable nsis && electron-builder --config electron-builder.yml --linux dir deb && node scripts/build-linux-portable.mjs"
     },
     "dependencies": {
         "dompurify": "^3.5.0",

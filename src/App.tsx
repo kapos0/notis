@@ -19,6 +19,7 @@ import { getVaultClient, isRunningInElectron, resolveVaultAssetUrl } from './ser
 import type {
   EditorFont,
   NoteDocument,
+  ReaderWidth,
   SearchHit,
   VaultAsset,
   VaultInfo,
@@ -72,6 +73,7 @@ const DEFAULT_LAYOUT: WorkspaceLayout = {
   focusMode: false,
   viewMode: 'split',
   editorFont: 'mono',
+  readerWidth: 'wide',
   theme: typeof window !== 'undefined' && window.notisAPI?.initialTheme === 'dark' ? 'dark' : 'light',
   activeNotePath: null,
 };
@@ -79,6 +81,11 @@ const DEFAULT_LAYOUT: WorkspaceLayout = {
 function clampFontSize(value: number | undefined): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 15;
   return Math.min(22, Math.max(12, Math.round(value)));
+}
+
+function normalizeReaderWidth(value: unknown): ReaderWidth {
+  if (value === 'narrow' || value === 'wide' || value === 'full') return value;
+  return 'wide';
 }
 
 export default function App() {
@@ -398,6 +405,7 @@ export default function App() {
         ...meta.layout,
         ...paneDims,
         editorFontSize: clampFontSize(meta.layout?.editorFontSize),
+        readerWidth: normalizeReaderWidth(meta.layout?.readerWidth),
         scrollSync: meta.layout?.scrollSync ?? true,
       };
       setLayout(mergedLayout);
@@ -1456,6 +1464,7 @@ export default function App() {
                   isPlainText={activeIsPlainText}
                   editorFont={layout.editorFont}
                   editorFontSize={layout.editorFontSize}
+                  readerWidth={layout.readerWidth}
                   showFormattingToolbar={layout.formattingToolbarOpen}
                   showLineNumbers={layout.lineNumbersVisible}
                   isSplit={layout.viewMode === 'split'}
@@ -1492,6 +1501,7 @@ export default function App() {
                   content={deferredContent}
                   isPlainText={activeIsPlainText}
                   fontSize={layout.editorFontSize}
+                  readerWidth={layout.readerWidth}
                   isSplit={layout.viewMode === 'split'}
                   splitWidthPercent={
                     layout.viewMode === 'split' ? 100 - effectiveSplitRatio : undefined
@@ -1574,6 +1584,7 @@ export default function App() {
             }
             onToggleFocusMode={toggleFocusMode}
             onChangeEditorFont={(font: EditorFont) => updateLayout({ editorFont: font })}
+            onChangeReaderWidth={(width: ReaderWidth) => updateLayout({ readerWidth: width })}
             onChangeFontSize={(size: number) =>
               updateLayout({ editorFontSize: clampFontSize(size) })
             }

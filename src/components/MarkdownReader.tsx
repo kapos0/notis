@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo } from 'react';
 import { resolveVaultAssetUrl } from '../services/vaultClient';
+import type { ReaderWidth } from '../types/notis';
 import { renderMarkdownToHtml, renderPlainTextToHtml } from '../utils/markdown';
 
 interface MarkdownReaderProps {
   content: string;
   isPlainText?: boolean;
   fontSize?: number;
+  readerWidth?: ReaderWidth;
   isSplit: boolean;
   splitWidthPercent?: number;
   containerRef: React.RefObject<HTMLDivElement | null>;
@@ -23,6 +25,7 @@ export const MarkdownReader: React.FC<MarkdownReaderProps> = React.memo(({
   content,
   isPlainText = false,
   fontSize = 15,
+  readerWidth = 'wide',
   isSplit,
   splitWidthPercent,
   containerRef,
@@ -141,6 +144,14 @@ export const MarkdownReader: React.FC<MarkdownReaderProps> = React.memo(({
 
   const readerFontPx = Math.max(14, fontSize + 2);
 
+  const widthClass = isSplit
+    ? 'w-full max-w-none px-4 py-6 @sm:px-6 @md:px-8 @xl:px-10'
+    : readerWidth === 'narrow'
+      ? 'w-full max-w-[74ch] px-5 py-8 @md:px-8 @2xl:px-10 @2xl:py-11'
+      : readerWidth === 'full'
+        ? 'w-full max-w-none px-5 py-8 @md:px-8 @2xl:px-12 @5xl:px-16 @5xl:py-11'
+        : 'w-full max-w-[1200px] px-5 py-8 @md:px-8 @2xl:px-12 @5xl:px-16 @5xl:py-11';
+
   return (
     <div
       ref={containerRef}
@@ -158,16 +169,14 @@ export const MarkdownReader: React.FC<MarkdownReaderProps> = React.memo(({
           onReaderScroll(target.scrollTop / maxScroll);
         }
       }}
-      className={`h-full min-h-0 min-w-0 overflow-y-auto bg-[#FAF9F6] dark:bg-[#121316] ${
+      className={`@container h-full min-h-0 min-w-0 overflow-y-auto bg-[#FAF9F6] dark:bg-[#121316] ${
         isSplit && typeof splitWidthPercent === 'number' ? 'shrink-0 grow-0' : 'flex-1 basis-0'
       }`}
     >
       {isPlainText ? (
         <article
           aria-label="Düz metin okuyucu önizlemesi"
-          className={`mx-auto px-6 py-9 sm:px-12 ${
-            isSplit ? 'max-w-[74ch]' : 'max-w-[78ch] py-12'
-          }`}
+          className={`mx-auto ${widthClass}`}
         >
           {renderedHtml ? (
             <pre
@@ -186,9 +195,7 @@ export const MarkdownReader: React.FC<MarkdownReaderProps> = React.memo(({
           aria-label="Markdown okuyucu önizlemesi"
           onClick={handleInteraction}
           style={{ '--notis-reader-size': `${readerFontPx}px` } as React.CSSProperties}
-          className={`notis-prose mx-auto px-6 py-9 sm:px-12 ${
-            isSplit ? 'max-w-[66ch]' : 'max-w-[68ch] py-12'
-          }`}
+          className={`notis-prose mx-auto ${widthClass}`}
           dangerouslySetInnerHTML={{
             __html:
               renderedHtml ||

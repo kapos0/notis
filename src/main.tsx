@@ -22,6 +22,7 @@ import '@fontsource/jetbrains-mono/latin-600.css';
 import '@fontsource/jetbrains-mono/latin-ext-600.css';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './index.css';
 
 // Synchronously apply persisted theme before React paints to prevent light/dark startup flash
@@ -29,4 +30,8 @@ if (typeof window !== 'undefined' && window.notisAPI?.initialTheme === 'dark') {
   document.documentElement.classList.add('dark');
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>,
+);
