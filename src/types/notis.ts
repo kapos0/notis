@@ -6,14 +6,18 @@ export type ReaderWidth = 'narrow' | 'wide' | 'full';
 
 export type ThemeMode = 'light' | 'dark';
 
+export type VaultFileKind = 'markdown' | 'text' | 'image' | 'pdf';
+
 export interface VaultNode {
   type: 'file' | 'folder';
   /** Relative path from vault root using forward slashes, e.g. "Projeler/yol-haritasi.md" or "not.txt" */
   path: string;
   /** File or folder name, e.g. "yol-haritasi.md" or "not.txt" */
   name: string;
-  /** Display title without .md / .txt extension for files */
+  /** Display title without extension for files */
   title: string;
+  /** File category for files (markdown, text, image, pdf) */
+  fileKind?: VaultFileKind;
   /** Last modified timestamp in ms */
   updatedAt: number;
   /** File size in bytes (0 for folders) */
@@ -34,6 +38,20 @@ export interface NoteDocument {
   updatedAt: number;
   size: number;
   pinned: boolean;
+}
+
+export interface VaultFileMeta {
+  path: string;
+  name: string;
+  title: string;
+  fileKind: VaultFileKind;
+  updatedAt: number;
+  size: number;
+  pinned: boolean;
+}
+
+export interface BinaryFileDocument extends VaultFileMeta {
+  data: Uint8Array;
 }
 
 export interface WorkspaceLayout {
@@ -97,6 +115,10 @@ export interface NotisElectronAPI {
   resetToPortableVault(): Promise<VaultInfo | null>;
   listTree(): Promise<{ tree: VaultNode[]; meta: VaultMeta }>;
   readNote(relativePath: string): Promise<NoteDocument>;
+  readFileInfo(relativePath: string): Promise<VaultFileMeta>;
+  readBinaryFile(relativePath: string): Promise<BinaryFileDocument>;
+  writeBinaryFile(relativePath: string, data: Uint8Array): Promise<{ updatedAt: number; size: number }>;
+  saveBinaryFileAs(defaultName: string, data: Uint8Array): Promise<ExportResult>;
   writeNote(relativePath: string, content: string): Promise<{ updatedAt: number; size: number }>;
   writeNoteSync(relativePath: string, content: string): boolean;
   createNote(folderPath: string, title: string, initialContent?: string): Promise<NoteDocument>;

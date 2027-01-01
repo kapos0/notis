@@ -10,6 +10,7 @@ import {
   FolderPlus,
   HardDrive,
   Home,
+  Image as ImageIcon,
   Pencil,
   Pin,
   RefreshCw,
@@ -20,7 +21,13 @@ import {
   X,
 } from 'lucide-react';
 import type { SearchHit, VaultInfo, VaultNode } from '../types/notis';
-import { filterVaultTree, flattenFiles, isPlainTextNote } from '../utils/vaultTree';
+import {
+  filterVaultTree,
+  flattenFiles,
+  getFileExtension,
+  getVaultFileKind,
+  isPlainTextNote,
+} from '../utils/vaultTree';
 import { NotisLogo } from './NotisLogo';
 
 interface LeftSidebarProps {
@@ -253,7 +260,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
     }
 
     const isActive = !isHomeView && node.path === activeNotePath;
-    const isTxt = isPlainTextNote(node.name);
+    const fileKind = node.fileKind ?? getVaultFileKind(node.name);
+    const ext = getFileExtension(node.name);
+    const isTxt = fileKind === 'text';
+    const isImg = fileKind === 'image';
+    const isPdf = fileKind === 'pdf';
     return (
       <div
         key={node.path}
@@ -287,15 +298,37 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
           aria-current={isActive ? 'page' : undefined}
           className="flex min-w-0 flex-1 items-center gap-2 text-left text-[13.5px]"
         >
-          <FileText
-            className={`h-3.5 w-3.5 shrink-0 ${
-              isActive ? 'text-[#1D4ED8] dark:text-[#60A5FA]' : 'text-[#8A857D] dark:text-[#6E6B64]'
-            }`}
-          />
+          {isImg ? (
+            <ImageIcon
+              className={`h-3.5 w-3.5 shrink-0 ${
+                isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-emerald-600/80 dark:text-emerald-400/80'
+              }`}
+            />
+          ) : (
+            <FileText
+              className={`h-3.5 w-3.5 shrink-0 ${
+                isPdf
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : isActive
+                    ? 'text-[#1D4ED8] dark:text-[#60A5FA]'
+                    : 'text-[#8A857D] dark:text-[#6E6B64]'
+              }`}
+            />
+          )}
           <span className={`truncate ${isActive ? 'font-semibold' : 'font-normal'}`}>{node.title}</span>
           {isTxt && (
             <span className="font-code shrink-0 rounded bg-[#E6E3DC]/70 px-1 py-0.2 text-[9.5px] text-[#7D786F] dark:bg-[#262A35] dark:text-[#8E8A82]">
               .txt
+            </span>
+          )}
+          {isImg && (
+            <span className="font-code shrink-0 rounded bg-emerald-500/12 px-1 py-0.2 text-[9.5px] text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+              {ext || '.img'}
+            </span>
+          )}
+          {isPdf && (
+            <span className="font-code shrink-0 rounded bg-rose-500/12 px-1 py-0.2 text-[9.5px] text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+              .pdf
             </span>
           )}
         </button>

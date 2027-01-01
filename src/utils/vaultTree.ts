@@ -1,4 +1,4 @@
-import type { VaultNode } from '../types/notis';
+import type { VaultFileKind, VaultNode } from '../types/notis';
 
 export function flattenFiles(nodes: VaultNode[]): VaultNode[] {
   const out: VaultNode[] = [];
@@ -38,6 +38,30 @@ export function filterVaultTree(nodes: VaultNode[], query: string): VaultNode[] 
 }
 
 export type NoteExtension = '.md' | '.txt';
+
+const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.avif', '.bmp']);
+
+export function getFileExtension(fileNameOrPath: string): string {
+  const base = fileNameOrPath.split('/').pop() ?? fileNameOrPath;
+  const idx = base.lastIndexOf('.');
+  return idx > 0 ? base.slice(idx).toLowerCase() : '';
+}
+
+export function getVaultFileKind(fileNameOrPath: string): VaultFileKind {
+  const ext = getFileExtension(fileNameOrPath);
+  if (ext === '.txt') return 'text';
+  if (ext === '.pdf') return 'pdf';
+  if (IMAGE_EXTENSIONS.has(ext)) return 'image';
+  return 'markdown';
+}
+
+export function isImageFile(fileNameOrPath: string): boolean {
+  return IMAGE_EXTENSIONS.has(getFileExtension(fileNameOrPath));
+}
+
+export function isPdfFile(fileNameOrPath: string): boolean {
+  return getFileExtension(fileNameOrPath) === '.pdf';
+}
 
 export function getNoteExtension(fileNameOrPath: string): NoteExtension {
   return fileNameOrPath.toLowerCase().endsWith('.txt') ? '.txt' : '.md';

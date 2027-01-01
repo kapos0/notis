@@ -21,7 +21,13 @@ import {
   serializeVaultPath,
   type PortablePaths,
 } from './portable';
-import { LocalVaultService, resolveSafePath, sanitizeEntryName } from './vaultService';
+import {
+  isSupportedImageFile,
+  isSupportedPdfFile,
+  LocalVaultService,
+  resolveSafePath,
+  sanitizeEntryName,
+} from './vaultService';
 import type { ExportResult, ThemeMode, VaultInfo, WorkspaceLayout } from '../src/types/notis';
 
 const isDev = !app.isPackaged && process.env.ELECTRON_DEV === '1';
@@ -47,6 +53,8 @@ const MIME_BY_EXT: Record<string, string> = {
   '.gif': 'image/gif',
   '.svg': 'image/svg+xml',
   '.avif': 'image/avif',
+  '.bmp': 'image/bmp',
+  '.pdf': 'application/pdf',
 };
 
 let mainWindow: BrowserWindow | null = null;
@@ -372,12 +380,34 @@ function setupAssetProtocol(): void {
   protocol.handle('notis-asset', async (request) => {
     try {
       const parsed = new URL(request.url);
-      const rawSegment = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname : parsed.hostname;
-      const decoded = decodeURIComponent(rawSegment.replace(/^\/+/, ''));
-      if (!decoded || decoded.includes('/') || decoded.includes('\\') || decoded.includes('..')) {
-        return new Response('Geçersiz görsel yolu', { status: 400 });
+      let filePath: string;
+
+      if (parsed.hostname === 'vault') {
+        const rawPath = parsed.pathname.replace(/^\/+/, '');
+        const decodedSegments = rawPath
+          .split('/')
+          .filter(Boolean)
+          .map((seg) => decodeURIComponent(seg));
+        if (
+          decodedSegments.length === 0 ||
+          decodedSegments.some((seg) => seg === '..' || seg.includes('/') || seg.includes('\\'))
+        ) {
+          return new Response('Geçersiz dosya yolu', { status: 400 });
+        }
+        const relPath = decodedSegments.join('/');
+        if (!isSupportedImageFile(relPath) && !isSupportedPdfFile(relPath)) {
+          return new Response('Desteklenmeyen dosya türü', { status: 403 });
+        }
+        filePath = resolveSafePath(vaultService.getVaultPath(), relPath);
+      } else {
+        const rawSegment = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname : parsed.hostname;
+        const decoded = decodeURIComponent(rawSegment.replace(/^\/+/, ''));
+        if (!decoded || decoded.includes('/') || decoded.includes('\\') || decoded.includes('..')) {
+          return new Response('Geçersiz görsel yolu', { status: 400 });
+        }
+        filePath = vaultService.resolveAssetFilePath(decoded);
       }
-      const filePath = vaultService.resolveAssetFilePath(decoded);
+
       await fs.access(filePath);
       const response = await net.fetch(pathToFileURL(filePath).toString());
       const headers = new Headers(response.headers);
@@ -388,7 +418,7 @@ function setupAssetProtocol(): void {
         headers,
       });
     } catch {
-      return new Response('Görsel bulunamadı', { status: 404 });
+      return new Response('Dosya bulunamadı', { status: 404 });
     }
   });
 }
@@ -430,6 +460,31 @@ function setupIpc(): void {
 
   ipcMain.handle('notis:list-tree', () => vaultService.listTree());
   ipcMain.handle('notis:read-note', (_e, relPath) => vaultService.readNote(String(relPath)));
+  ipcMain.handle('notis:read-file-info', (_e, relPath) => vaultService.readFileInfo(String(relPath)));
+  ipcMain.handle('notis:read-binary-file', (_e, relPath) => vaultService.readBinaryFile(String(relPath)));
+  ipcMain.handle('notis:write-binary-file', (_e, relPath, data: Uint8Array) =>
+    vaultService.writeBinaryFile(String(relPath), data),
+  );
+  ipcMain.handle(
+    'notis:save-binary-file-as',
+    async (_e, rawDefaultName: string, data: Uint8Array): Promise<ExportResult> => {
+      const safeName = sanitizeEntryName(String(rawDefaultName || 'Belge.pdf')) || 'Belge.pdf';
+      const fileName = safeName.toLowerCase().endsWith('.pdf') ? safeName : `${safeName}.pdf`;
+      const parent = getDialogParent();
+      const options: Electron.SaveDialogOptions = {
+        title: 'PDF Farklı Kaydet',
+        defaultPath: path.join(vaultService.getVaultPath(), fileName),
+        filters: [{ name: 'PDF Belgesi', extensions: ['pdf'] }],
+      };
+      const res = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options);
+      if (res.canceled || !res.filePath) {
+        return { exported: false, canceled: true };
+      }
+      const buffer = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+      await fs.writeFile(res.filePath, buffer);
+      return { exported: true, filePath: res.filePath };
+    },
+  );
   ipcMain.handle('notis:write-note', (_e, relPath, content) =>
     vaultService.writeNote(String(relPath), String(content)),
   );

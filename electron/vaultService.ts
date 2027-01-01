@@ -1,12 +1,33 @@
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { NoteDocument, SearchHit, VaultAsset, VaultMeta, VaultNode, WorkspaceLayout } from '../src/types/notis';
+import type {
+  BinaryFileDocument,
+  NoteDocument,
+  SearchHit,
+  VaultAsset,
+  VaultFileKind,
+  VaultFileMeta,
+  VaultMeta,
+  VaultNode,
+  WorkspaceLayout,
+} from '../src/types/notis';
 
 const META_FILE_NAME = '.notis-meta.json';
 export const ASSETS_FOLDER_NAME = 'assets';
 export const SUPPORTED_NOTE_EXTENSIONS = new Set(['.md', '.txt']);
-const ALLOWED_IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.avif']);
+export const SUPPORTED_IMAGE_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.gif',
+  '.svg',
+  '.avif',
+  '.bmp',
+]);
+export const SUPPORTED_PDF_EXTENSIONS = new Set(['.pdf']);
+const ALLOWED_IMAGE_EXTENSIONS = SUPPORTED_IMAGE_EXTENSIONS;
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 const EXCERPT_READ_BYTES = 4096;
 const WALK_CONCURRENCY = 16;
@@ -170,6 +191,46 @@ export function sanitizeEntryName(rawName: string): string {
 export function isSupportedNoteFile(fileNameOrPath: string): boolean {
   const ext = path.extname(fileNameOrPath).toLowerCase();
   return SUPPORTED_NOTE_EXTENSIONS.has(ext);
+}
+
+export function isSupportedImageFile(fileNameOrPath: string): boolean {
+  const ext = path.extname(fileNameOrPath).toLowerCase();
+  return SUPPORTED_IMAGE_EXTENSIONS.has(ext);
+}
+
+export function isSupportedPdfFile(fileNameOrPath: string): boolean {
+  const ext = path.extname(fileNameOrPath).toLowerCase();
+  return SUPPORTED_PDF_EXTENSIONS.has(ext);
+}
+
+export function isSupportedVaultFile(fileNameOrPath: string): boolean {
+  return (
+    isSupportedNoteFile(fileNameOrPath) ||
+    isSupportedImageFile(fileNameOrPath) ||
+    isSupportedPdfFile(fileNameOrPath)
+  );
+}
+
+export function getVaultFileKind(fileNameOrPath: string): VaultFileKind {
+  const ext = path.extname(fileNameOrPath).toLowerCase();
+  if (ext === '.txt') return 'text';
+  if (ext === '.pdf') return 'pdf';
+  if (SUPPORTED_IMAGE_EXTENSIONS.has(ext)) return 'image';
+  return 'markdown';
+}
+
+export function stripAnyVaultExtension(fileName: string): string {
+  const ext = path.extname(fileName);
+  if (!ext) return fileName;
+  const lower = ext.toLowerCase();
+  if (
+    SUPPORTED_NOTE_EXTENSIONS.has(lower) ||
+    SUPPORTED_IMAGE_EXTENSIONS.has(lower) ||
+    SUPPORTED_PDF_EXTENSIONS.has(lower)
+  ) {
+    return fileName.slice(0, -ext.length);
+  }
+  return fileName;
 }
 
 export function getNoteExtension(fileNameOrPath: string): '.md' | '.txt' {
@@ -450,10 +511,32 @@ export class LocalVaultService {
                 path: relPath,
                 name: dirent.name,
                 title: stripNoteExtension(dirent.name),
+                fileKind: getVaultFileKind(dirent.name),
                 updatedAt: stat.mtimeMs,
                 size: stat.size,
                 pinned: pinnedSet.has(relPath),
                 excerpt,
+              };
+            } catch {
+              return null;
+            }
+          }
+
+          if (dirent.isFile() && (isSupportedImageFile(dirent.name) || isSupportedPdfFile(dirent.name))) {
+            try {
+              const stat = await fs.stat(absPath);
+              const fileKind = getVaultFileKind(dirent.name);
+              const extLabel = path.extname(dirent.name).slice(1).toUpperCase();
+              return {
+                type: 'file',
+                path: relPath,
+                name: dirent.name,
+                title: stripAnyVaultExtension(dirent.name),
+                fileKind,
+                updatedAt: stat.mtimeMs,
+                size: stat.size,
+                pinned: pinnedSet.has(relPath),
+                excerpt: fileKind === 'pdf' ? 'PDF Belgesi' : `${extLabel} Görsel`,
               };
             } catch {
               return null;
@@ -561,6 +644,64 @@ export class LocalVaultService {
       size: stat.size,
       pinned: meta.pinnedPaths.includes(normalized),
     };
+  }
+
+  async readFileInfo(relativePath: string): Promise<VaultFileMeta> {
+    const normalized = normalizeRelativePath(relativePath);
+    if (!normalized || !isSupportedVaultFile(normalized)) {
+      throw new Error('Desteklenmeyen dosya biçimi.');
+    }
+    const fullPath = resolveSafePath(this.vaultRoot, normalized);
+    const [stat, meta] = await Promise.all([fs.stat(fullPath), this.readMeta()]);
+    const name = path.basename(fullPath);
+    return {
+      path: normalized,
+      name,
+      title: stripAnyVaultExtension(name),
+      fileKind: getVaultFileKind(name),
+      updatedAt: stat.mtimeMs,
+      size: stat.size,
+      pinned: meta.pinnedPaths.includes(normalized),
+    };
+  }
+
+  async readBinaryFile(relativePath: string): Promise<BinaryFileDocument> {
+    const normalized = normalizeRelativePath(relativePath);
+    if (!normalized || (!isSupportedPdfFile(normalized) && !isSupportedImageFile(normalized))) {
+      throw new Error('Yalnızca PDF ve görsel dosyaları ikili olarak okunabilir.');
+    }
+    const fullPath = resolveSafePath(this.vaultRoot, normalized);
+    const [stat, buffer, meta] = await Promise.all([
+      fs.stat(fullPath),
+      fs.readFile(fullPath),
+      this.readMeta(),
+    ]);
+    const name = path.basename(fullPath);
+    return {
+      path: normalized,
+      name,
+      title: stripAnyVaultExtension(name),
+      fileKind: getVaultFileKind(name),
+      updatedAt: stat.mtimeMs,
+      size: stat.size,
+      pinned: meta.pinnedPaths.includes(normalized),
+      data: new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength),
+    };
+  }
+
+  async writeBinaryFile(
+    relativePath: string,
+    data: Uint8Array | Buffer,
+  ): Promise<{ updatedAt: number; size: number }> {
+    const normalized = normalizeRelativePath(relativePath);
+    if (!normalized || !isSupportedPdfFile(normalized)) {
+      throw new Error('Yalnızca PDF dosyaları bu yöntemle kaydedilebilir.');
+    }
+    const fullPath = resolveSafePath(this.vaultRoot, normalized);
+    const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+    await writeFileAtomic(fullPath, buffer);
+    const stat = await fs.stat(fullPath);
+    return { updatedAt: stat.mtimeMs, size: stat.size };
   }
 
   async writeNote(relativePath: string, content: string): Promise<{ updatedAt: number; size: number }> {
@@ -717,10 +858,22 @@ export class LocalVaultService {
     const stat = await fs.stat(oldFull);
     const isDir = stat.isDirectory();
 
-    const existingExt = isDir ? '.md' : getNoteExtension(oldNorm);
-    const newFileName = isDir
-      ? sanitizeEntryName(rawNewName)
-      : ensureNoteExtension(rawNewName, existingExt);
+    const existingExt = isDir ? '' : path.extname(oldNorm).toLowerCase();
+    let newFileName: string;
+    if (isDir) {
+      newFileName = sanitizeEntryName(rawNewName);
+    } else if (isSupportedNoteFile(oldNorm)) {
+      newFileName = ensureNoteExtension(rawNewName, getNoteExtension(oldNorm));
+    } else {
+      const cleaned = sanitizeEntryName(rawNewName);
+      if (!cleaned) {
+        newFileName = '';
+      } else if (path.extname(cleaned).toLowerCase() === existingExt) {
+        newFileName = cleaned;
+      } else {
+        newFileName = `${cleaned}${existingExt}`;
+      }
+    }
 
     if (!newFileName || IGNORED_NAMES.has(newFileName) || newFileName.startsWith('.')) {
       throw new Error('Geçerli bir ad girilmelidir.');
@@ -757,7 +910,7 @@ export class LocalVaultService {
     return {
       path: newRel,
       name: newFileName,
-      title: isDir ? newFileName : stripNoteExtension(newFileName),
+      title: isDir ? newFileName : stripAnyVaultExtension(newFileName),
     };
   }
 

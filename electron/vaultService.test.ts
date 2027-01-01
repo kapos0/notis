@@ -220,3 +220,45 @@ test('LocalVaultService supports moveEntry, duplicateNote, findBacklinks, and co
     await fs.rm(tempDir, { recursive: true, force: true });
   }
 });
+
+test('LocalVaultService lists, reads, writes, and renames image and PDF files in vault folders', async () => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'notis-media-test-'));
+  try {
+    const service = new LocalVaultService(tempDir);
+    await service.ensureInitialized();
+
+    const imgBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const pdfBytes = Buffer.from('%PDF-1.4\n%%EOF\n', 'utf-8');
+    await fs.writeFile(path.join(tempDir, 'ekran.png'), imgBytes);
+    await fs.writeFile(path.join(tempDir, 'rapor.pdf'), pdfBytes);
+
+    const { tree } = await service.listTree();
+    const imgNode = tree.find((n) => n.name === 'ekran.png');
+    const pdfNode = tree.find((n) => n.name === 'rapor.pdf');
+    assert.ok(imgNode);
+    assert.equal(imgNode.fileKind, 'image');
+    assert.equal(imgNode.title, 'ekran');
+    assert.ok(pdfNode);
+    assert.equal(pdfNode.fileKind, 'pdf');
+    assert.equal(pdfNode.title, 'rapor');
+
+    const imgInfo = await service.readFileInfo('ekran.png');
+    assert.equal(imgInfo.fileKind, 'image');
+
+    const pdfRead = await service.readBinaryFile('rapor.pdf');
+    assert.equal(pdfRead.fileKind, 'pdf');
+    assert.equal(Buffer.from(pdfRead.data).toString('utf-8'), '%PDF-1.4\n%%EOF\n');
+
+    const updatedPdf = Buffer.from('%PDF-1.4\n%updated\n%%EOF\n', 'utf-8');
+    await service.writeBinaryFile('rapor.pdf', updatedPdf);
+    const pdfReloaded = await service.readBinaryFile('rapor.pdf');
+    assert.equal(Buffer.from(pdfReloaded.data).toString('utf-8'), '%PDF-1.4\n%updated\n%%EOF\n');
+
+    const renamedImg = await service.renameEntry('ekran.png', 'yeni-ekran');
+    assert.equal(renamedImg.name, 'yeni-ekran.png');
+    const renamedPdf = await service.renameEntry('rapor.pdf', 'yeni-rapor');
+    assert.equal(renamedPdf.name, 'yeni-rapor.pdf');
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true });
+  }
+});

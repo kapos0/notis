@@ -13,6 +13,12 @@ const api: NotisElectronAPI = {
   resetToPortableVault: () => ipcRenderer.invoke('notis:reset-portable-vault'),
   listTree: () => ipcRenderer.invoke('notis:list-tree'),
   readNote: (relativePath) => ipcRenderer.invoke('notis:read-note', relativePath),
+  readFileInfo: (relativePath) => ipcRenderer.invoke('notis:read-file-info', relativePath),
+  readBinaryFile: (relativePath) => ipcRenderer.invoke('notis:read-binary-file', relativePath),
+  writeBinaryFile: (relativePath, data) =>
+    ipcRenderer.invoke('notis:write-binary-file', relativePath, data),
+  saveBinaryFileAs: (defaultName, data) =>
+    ipcRenderer.invoke('notis:save-binary-file-as', defaultName, data),
   writeNote: (relativePath, content) => ipcRenderer.invoke('notis:write-note', relativePath, content),
   writeNoteSync: (relativePath, content) =>
     Boolean(ipcRenderer.sendSync('notis:write-note-sync', relativePath, content)),

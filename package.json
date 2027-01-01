@@ -1,7 +1,7 @@
 {
     "name": "notis",
     "private": true,
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Tamamen yerel, hesap gerektirmeyen, tüm notları Markdown formatında cihazda saklayan modüler Electron not uygulaması.",
     "author": {
         "name": "Mehmet Enes Turhan",
@@ -12,7 +12,7 @@
     "scripts": {
         "start": "electron dist-electron/main.cjs",
         "lint": "tsc --noEmit",
-        "test": "tsx --test src/utils/markdown.test.ts src/utils/paneLayout.test.ts electron/vaultService.test.ts electron/portable.test.ts",
+        "test": "tsx --test src/utils/markdown.test.ts src/utils/paneLayout.test.ts src/utils/pdfAnnotations.test.ts electron/vaultService.test.ts electron/portable.test.ts",
         "electron:build": "node scripts/build-electron.mjs",
         "electron:dev": "node scripts/build-electron.mjs && ELECTRON_DEV=1 electron dist-electron/main.cjs",
         "electron:start": "node scripts/build-electron.mjs && electron dist-electron/main.cjs",
@@ -32,6 +32,8 @@
         "dompurify": "^3.5.0",
         "lucide-react": "^0.546.0",
         "marked": "^18.3.0",
+        "pdf-lib": "^1.17.1",
+        "pdfjs-dist": "^6.5.438",
         "react": "^19.0.1",
         "react-dom": "^19.0.1"
     },

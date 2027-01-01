@@ -18,12 +18,13 @@ import {
   Search,
   Sun,
 } from 'lucide-react';
-import type { NoteDocument, ThemeMode, ViewMode } from '../types/notis';
-import { getNoteExtension } from '../utils/vaultTree';
+import type { NoteDocument, ThemeMode, VaultFileMeta, ViewMode } from '../types/notis';
+import { getFileExtension } from '../utils/vaultTree';
 import { NotisLogo } from './NotisLogo';
 
 interface TopBarProps {
   activeNote: NoteDocument | null;
+  activeMedia?: VaultFileMeta | null;
   isHomeView: boolean;
   vaultName: string;
   viewMode: ViewMode;
@@ -55,6 +56,7 @@ interface TopBarProps {
 
 export const TopBar: React.FC<TopBarProps> = React.memo(({
   activeNote,
+  activeMedia = null,
   isHomeView,
   vaultName,
   viewMode,
@@ -89,10 +91,13 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   const inputRef = useRef<HTMLInputElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
+  const currentItem = activeNote ?? activeMedia;
+  const isMediaView = Boolean(activeMedia && !activeNote);
+
   useEffect(() => {
     setEditingTitle(false);
     setExportMenuOpen(false);
-  }, [activeNote?.path]);
+  }, [currentItem?.path]);
 
   useEffect(() => {
     if (editingTitle) {
@@ -120,25 +125,25 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   }, [exportMenuOpen]);
 
   const startRename = () => {
-    if (!activeNote) return;
-    setDraftTitle(activeNote.title);
+    if (!currentItem) return;
+    setDraftTitle(currentItem.title);
     setEditingTitle(true);
   };
 
   const commitRename = async () => {
     setEditingTitle(false);
     const trimmed = draftTitle.trim();
-    if (!activeNote || !trimmed || trimmed === activeNote.title) return;
+    if (!currentItem || !trimmed || trimmed === currentItem.title) return;
     await onRenameActiveNote(trimmed);
   };
 
-  const folderBreadcrumb = activeNote
-    ? activeNote.path.includes('/')
-      ? activeNote.path.slice(0, activeNote.path.lastIndexOf('/'))
+  const folderBreadcrumb = currentItem
+    ? currentItem.path.includes('/')
+      ? currentItem.path.slice(0, currentItem.path.lastIndexOf('/'))
       : vaultName
     : vaultName;
 
-  const activeExtension = activeNote ? getNoteExtension(activeNote.name) : '.md';
+  const activeExtension = currentItem ? getFileExtension(currentItem.name) || '.md' : '.md';
 
   const saveDotColor =
     saveState === 'saving'
@@ -199,7 +204,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
               <span className="hidden max-w-[120px] shrink-0 truncate text-xs text-[#8A857D] @4xl:inline dark:text-[#7D7A73]">
                 {folderBreadcrumb}
               </span>
-              {activeNote && (
+              {currentItem && (
                 <>
                   <span
                     className="hidden shrink-0 text-xs text-[#C4BFB5] @4xl:inline dark:text-[#3A3E4B]"
@@ -212,7 +217,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                       ref={inputRef}
                       type="text"
                       value={draftTitle}
-                      aria-label="Not adını düzenle"
+                      aria-label="Dosya adını düzenle"
                       onChange={(e) => setDraftTitle(e.target.value)}
                       onBlur={() => void commitRename()}
                       onKeyDown={(e) => {
@@ -225,10 +230,10 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                     <button
                       type="button"
                       onClick={startRename}
-                      title={`${activeNote.title}${activeExtension} — Yeniden adlandırmak için tıklayın`}
+                      title={`${currentItem.title}${activeExtension} — Yeniden adlandırmak için tıklayın`}
                       className="min-w-0 truncate rounded-md px-1.5 py-0.5 text-left text-sm font-semibold text-[#1A1918] transition-colors hover:bg-[#ECE9E2] dark:text-[#ECEAE4] dark:hover:bg-[#1E2128]"
                     >
-                      {activeNote.title}
+                      {currentItem.title}
                       <span className="font-code ml-0.5 hidden text-xs font-normal text-[#8A857D] @3xl:inline dark:text-[#7D7A73]">
                         {activeExtension}
                       </span>
@@ -238,11 +243,11 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                   <button
                     type="button"
                     onClick={onTogglePin}
-                    aria-label={activeNote.pinned ? 'Not sabitlemesini kaldır' : 'Notu sabitle'}
-                    aria-pressed={activeNote.pinned}
-                    title={activeNote.pinned ? 'Sabitlemeyi kaldır' : 'Üste sabitle'}
+                    aria-label={currentItem.pinned ? 'Sabitlemeyi kaldır' : 'Üste sabitle'}
+                    aria-pressed={currentItem.pinned}
+                    title={currentItem.pinned ? 'Sabitlemeyi kaldır' : 'Üste sabitle'}
                     className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors ${
-                      activeNote.pinned
+                      currentItem.pinned
                         ? 'text-[#1D4ED8] dark:text-[#60A5FA]'
                         : 'text-[#8A857D] hover:bg-[#ECE9E2] hover:text-[#1A1918] dark:text-[#7D7A73] dark:hover:bg-[#1E2128] dark:hover:text-[#ECEAE4]'
                     }`}
@@ -250,15 +255,17 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
                     <Pin className="h-3.5 w-3.5" />
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={onManualSave}
-                    title={saveTitle}
-                    aria-label={saveTitle}
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] text-[#8A857D] transition-colors hover:bg-[#ECE9E2]/80 dark:text-[#7D7A73] dark:hover:bg-[#1E2128]"
-                  >
-                    <span className={`h-2 w-2 rounded-full ${saveDotColor}`} />
-                  </button>
+                  {!isMediaView && (
+                    <button
+                      type="button"
+                      onClick={onManualSave}
+                      title={saveTitle}
+                      aria-label={saveTitle}
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] text-[#8A857D] transition-colors hover:bg-[#ECE9E2]/80 dark:text-[#7D7A73] dark:hover:bg-[#1E2128]"
+                    >
+                      <span className={`h-2 w-2 rounded-full ${saveDotColor}`} />
+                    </button>
+                  )}
                 </>
               )}
             </>
@@ -267,7 +274,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
       </div>
 
       {/* Center: Write / Split / Read Mode Switcher */}
-      {!isHomeView && (
+      {!isHomeView && !isMediaView && (
         <div
           role="tablist"
           aria-label="Görünüm modu"
@@ -441,7 +448,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
           {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </button>
 
-        {!isHomeView && (
+        {!isHomeView && !isMediaView && (
           <button
             type="button"
             onClick={onToggleRightSidebar}

@@ -4,12 +4,14 @@ import { CommandPalette } from './components/CommandPalette';
 import { EditorFooter } from './components/EditorFooter';
 import { HomeScreen } from './components/HomeScreen';
 import { ImageLightbox } from './components/ImageLightbox';
+import { ImageViewer } from './components/ImageViewer';
 import { InNoteSearchBar } from './components/InNoteSearchBar';
 import { LeftSidebar } from './components/LeftSidebar';
 import { MarkdownEditor } from './components/MarkdownEditor';
 import { MarkdownReader } from './components/MarkdownReader';
 import { DeleteConfirmDialog, NamePromptDialog } from './components/ModalDialogs';
 import { NotisLogo } from './components/NotisLogo';
+import { PdfViewer } from './components/PdfViewer';
 import { ResizeHandle } from './components/ResizeHandle';
 import { RightSidebar } from './components/RightSidebar';
 import { ShortcutsModal } from './components/ShortcutsModal';
@@ -17,11 +19,13 @@ import { ToastNotice, type ToastItem } from './components/ToastNotice';
 import { TopBar } from './components/TopBar';
 import { getVaultClient, isRunningInElectron, resolveVaultAssetUrl } from './services/vaultClient';
 import type {
+  BinaryFileDocument,
   EditorFont,
   NoteDocument,
   ReaderWidth,
   SearchHit,
   VaultAsset,
+  VaultFileMeta,
   VaultInfo,
   VaultNode,
   ViewMode,
@@ -56,6 +60,8 @@ import {
 import {
   findNoteByWikiTarget,
   flattenFiles,
+  isImageFile,
+  isPdfFile,
   isPlainTextNote,
   updateFileNodeInTree,
 } from './utils/vaultTree';
@@ -97,6 +103,8 @@ export default function App() {
   const [assets, setAssets] = useState<VaultAsset[]>([]);
   const [workspaceView, setWorkspaceView] = useState<'home' | 'editor'>('home');
   const [activeNote, setActiveNote] = useState<NoteDocument | null>(null);
+  const [activeImage, setActiveImage] = useState<VaultFileMeta | null>(null);
+  const [activePdf, setActivePdf] = useState<BinaryFileDocument | null>(null);
   const [content, setContent] = useState('');
   const [layout, setLayout] = useState<WorkspaceLayout>(DEFAULT_LAYOUT);
   const [loading, setLoading] = useState(!electronBlocked);
@@ -146,6 +154,7 @@ export default function App() {
   const openNoteReqIdRef = useRef(0);
   const toastIdRef = useRef(0);
   const activeNoteRef = useRef<NoteDocument | null>(null);
+  const activeMediaRef = useRef<VaultFileMeta | null>(null);
   const scrollSyncSourceRef = useRef<'editor' | 'reader' | null>(null);
   const scrollSyncUnlockTimerRef = useRef<number | null>(null);
   const preFocusPanelsRef = useRef<{ left: boolean; right: boolean; toolbar: boolean }>({
@@ -155,6 +164,7 @@ export default function App() {
   });
 
   activeNoteRef.current = activeNote;
+  activeMediaRef.current = activePdf ?? activeImage;
 
   const client = useMemo(() => (electronBlocked ? null : getVaultClient()), [electronBlocked]);
   const deferredContent = useDeferredValue(content);
@@ -355,8 +365,40 @@ export default function App() {
       const reqId = ++openNoteReqIdRef.current;
       await flushPendingWrite();
       try {
+        if (isImageFile(relativePath)) {
+          const info = await client.readFileInfo(relativePath);
+          if (reqId !== openNoteReqIdRef.current) return;
+          setActiveNote(null);
+          setActivePdf(null);
+          setActiveImage(info);
+          setContent('');
+          setWorkspaceView('editor');
+          setSaveState('saved');
+          setInNoteSearchOpen(false);
+          setErrorMessage(null);
+          updateLayout({ activeNotePath: info.path });
+          return;
+        }
+
+        if (isPdfFile(relativePath)) {
+          const pdfDoc = await client.readBinaryFile(relativePath);
+          if (reqId !== openNoteReqIdRef.current) return;
+          setActiveNote(null);
+          setActiveImage(null);
+          setActivePdf(pdfDoc);
+          setContent('');
+          setWorkspaceView('editor');
+          setSaveState('saved');
+          setInNoteSearchOpen(false);
+          setErrorMessage(null);
+          updateLayout({ activeNotePath: pdfDoc.path });
+          return;
+        }
+
         const doc = await client.readNote(relativePath);
         if (reqId !== openNoteReqIdRef.current) return;
+        setActiveImage(null);
+        setActivePdf(null);
         setActiveNote(doc);
         setContent(doc.content);
         setWorkspaceView('editor');
@@ -372,7 +414,7 @@ export default function App() {
         }
       } catch (err) {
         if (reqId !== openNoteReqIdRef.current) return;
-        setErrorMessage(err instanceof Error ? err.message : 'Not açılamadı.');
+        setErrorMessage(err instanceof Error ? err.message : 'Dosya açılamadı.');
       }
     },
     [client, flushPendingWrite, updateLayout],
@@ -411,20 +453,41 @@ export default function App() {
       setLayout(mergedLayout);
 
       const files = flattenFiles(loadedTree);
-      const pinnedFirst = files.find((f) => f.pinned);
-      const rootFirst = files.find((f) => !f.path.includes('/'));
+      const noteFiles = files.filter((f) => !isImageFile(f.name) && !isPdfFile(f.name));
+      const pinnedFirst = noteFiles.find((f) => f.pinned) ?? files.find((f) => f.pinned);
+      const rootFirst = noteFiles.find((f) => !f.path.includes('/'));
       const preferredPath =
         mergedLayout.activeNotePath && files.some((f) => f.path === mergedLayout.activeNotePath)
           ? mergedLayout.activeNotePath
-          : pinnedFirst?.path ?? rootFirst?.path ?? files[0]?.path ?? null;
+          : pinnedFirst?.path ?? rootFirst?.path ?? noteFiles[0]?.path ?? files[0]?.path ?? null;
 
       if (preferredPath) {
-        const doc = await client.readNote(preferredPath);
-        setActiveNote(doc);
-        setContent(doc.content);
-        setSaveState('saved');
+        if (isImageFile(preferredPath)) {
+          const info = await client.readFileInfo(preferredPath);
+          setActiveNote(null);
+          setActivePdf(null);
+          setActiveImage(info);
+          setContent('');
+          setSaveState('saved');
+        } else if (isPdfFile(preferredPath)) {
+          const pdfDoc = await client.readBinaryFile(preferredPath);
+          setActiveNote(null);
+          setActiveImage(null);
+          setActivePdf(pdfDoc);
+          setContent('');
+          setSaveState('saved');
+        } else {
+          const doc = await client.readNote(preferredPath);
+          setActiveImage(null);
+          setActivePdf(null);
+          setActiveNote(doc);
+          setContent(doc.content);
+          setSaveState('saved');
+        }
       } else {
         setActiveNote(null);
+        setActiveImage(null);
+        setActivePdf(null);
         setContent('');
       }
     } catch (err) {
@@ -765,9 +828,11 @@ export default function App() {
     const targetPath = deleteTarget.path;
     const targetName = deleteTarget.name;
     const current = activeNoteRef.current;
+    const currentMedia = activeMediaRef.current;
+    const activePath = current?.path ?? currentMedia?.path;
     const isDeletingActive =
-      current &&
-      (current.path === targetPath || current.path.startsWith(`${targetPath}/`));
+      Boolean(activePath) &&
+      (activePath === targetPath || activePath!.startsWith(`${targetPath}/`));
 
     if (isDeletingActive) {
       pendingWriteRef.current = null;
@@ -796,6 +861,8 @@ export default function App() {
           await openNote(remaining[0].path);
         } else {
           setActiveNote(null);
+          setActiveImage(null);
+          setActivePdf(null);
           setContent('');
           updateLayout({ activeNotePath: null });
         }
@@ -809,15 +876,29 @@ export default function App() {
   const handleRenameActiveNote = useCallback(
     async (newTitle: string) => {
       const current = activeNoteRef.current;
-      if (!client || !current) return;
+      const currentMedia = activeMediaRef.current;
+      const target = current ?? currentMedia;
+      if (!client || !target) return;
       await flushPendingWrite();
       try {
-        const renamed = await client.renameEntry(current.path, newTitle);
+        const renamed = await client.renameEntry(target.path, newTitle);
         const { tree: refreshedTree } = await client.listTree();
         setTree(refreshedTree);
         setVaultVersion((v) => v + 1);
         setActiveNote((prev) =>
-          prev ? { ...prev, path: renamed.path, name: renamed.name, title: renamed.title } : prev,
+          prev && prev.path === target.path
+            ? { ...prev, path: renamed.path, name: renamed.name, title: renamed.title }
+            : prev,
+        );
+        setActiveImage((prev) =>
+          prev && prev.path === target.path
+            ? { ...prev, path: renamed.path, name: renamed.name, title: renamed.title }
+            : prev,
+        );
+        setActivePdf((prev) =>
+          prev && prev.path === target.path
+            ? { ...prev, path: renamed.path, name: renamed.name, title: renamed.title }
+            : prev,
         );
         updateLayout({ activeNotePath: renamed.path });
         showToast('success', `"${renamed.name}" olarak kaydedildi.`);
@@ -838,11 +919,57 @@ export default function App() {
         setActiveNote((prev) =>
           prev && prev.path === relativePath ? { ...prev, pinned: result.pinned } : prev,
         );
+        setActiveImage((prev) =>
+          prev && prev.path === relativePath ? { ...prev, pinned: result.pinned } : prev,
+        );
+        setActivePdf((prev) =>
+          prev && prev.path === relativePath ? { ...prev, pinned: result.pinned } : prev,
+        );
       } catch (err) {
         setErrorMessage(err instanceof Error ? err.message : 'Sabitleme güncellenemedi.');
       }
     },
     [client],
+  );
+
+  const handleSavePdf = useCallback(
+    async (relativePath: string, bytes: Uint8Array) => {
+      if (!client) return;
+      try {
+        const res = await client.writeBinaryFile(relativePath, bytes);
+        setActivePdf((prev) =>
+          prev && prev.path === relativePath
+            ? { ...prev, data: bytes, updatedAt: res.updatedAt, size: res.size }
+            : prev,
+        );
+        setTree((prev) =>
+          updateFileNodeInTree(prev, relativePath, { updatedAt: res.updatedAt, size: res.size }),
+        );
+        showToast('success', 'PDF değişiklikleri kaydedildi.');
+      } catch (err) {
+        showToast('error', err instanceof Error ? err.message : 'PDF kaydedilemedi.');
+        throw err;
+      }
+    },
+    [client, showToast],
+  );
+
+  const handleSavePdfAs = useCallback(
+    async (defaultName: string, bytes: Uint8Array) => {
+      if (!client) return;
+      try {
+        const res = await client.saveBinaryFileAs(defaultName, bytes);
+        if (res.exported) {
+          const { tree: refreshedTree } = await client.listTree();
+          setTree(refreshedTree);
+          setVaultVersion((v) => v + 1);
+          showToast('success', 'PDF farklı kaydedildi.');
+        }
+      } catch (err) {
+        showToast('error', err instanceof Error ? err.message : 'PDF farklı kaydedilemedi.');
+      }
+    },
+    [client, showToast],
   );
 
   const handleSelectVaultFolder = useCallback(async () => {
@@ -1217,9 +1344,11 @@ export default function App() {
 
   const isMacElectron = vaultInfo?.platform === 'darwin';
   const isHomeView = workspaceView === 'home';
+  const activeMedia: VaultFileMeta | null = activePdf ?? activeImage;
+  const activeFilePath = activeNote?.path ?? activeMedia?.path ?? null;
   const activeIsPlainText = activeNote ? isPlainTextNote(activeNote.name) : false;
 
-  const showRightSidebar = !isHomeView && layout.rightSidebarOpen;
+  const showRightSidebar = !isHomeView && !activeMedia && layout.rightSidebarOpen;
   const effectiveRightWidth = showRightSidebar
     ? clampRightWidth(
         layout.rightSidebarWidth,
@@ -1278,7 +1407,7 @@ export default function App() {
             width={effectiveLeftWidth}
             vaultInfo={vaultInfo}
             tree={tree}
-            activeNotePath={activeNote?.path ?? null}
+            activeNotePath={activeFilePath}
             isHomeView={isHomeView}
             searchQuery={searchQuery}
             contentSearchHits={contentSearchHits}
@@ -1328,6 +1457,7 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar
           activeNote={activeNote}
+          activeMedia={activeMedia}
           isHomeView={isHomeView}
           vaultName={vaultInfo?.vaultName ?? 'Notis'}
           viewMode={layout.viewMode}
@@ -1367,7 +1497,7 @@ export default function App() {
             }))
           }
           onTogglePin={() => {
-            if (activeNote) void handleTogglePin(activeNote.path);
+            if (activeFilePath) void handleTogglePin(activeFilePath);
           }}
           onRenameActiveNote={handleRenameActiveNote}
           onExportPdf={() => void handleExportPdf()}
@@ -1437,6 +1567,15 @@ export default function App() {
               onRequestDelete={(node) => setDeleteTarget(node)}
               onRevealVault={() => handleRevealEntry('')}
               onOpenLightbox={openLightbox}
+            />
+          ) : activeImage ? (
+            <ImageViewer file={activeImage} onRevealInFolder={handleRevealEntry} />
+          ) : activePdf ? (
+            <PdfViewer
+              file={activePdf}
+              onSavePdf={handleSavePdf}
+              onSavePdfAs={handleSavePdfAs}
+              onRevealInFolder={handleRevealEntry}
             />
           ) : !activeNote ? (
             <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">

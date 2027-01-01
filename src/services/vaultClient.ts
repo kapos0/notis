@@ -19,6 +19,17 @@ export function resolveVaultAssetUrl(href: string): string {
   return `notis-asset://assets/${encodeURIComponent(decodedName)}`;
 }
 
+export function resolveVaultFileUrl(relativePath: string, cacheBust?: number): string {
+  const normalized = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
+  const encodedPath = normalized
+    .split('/')
+    .filter(Boolean)
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+  const suffix = typeof cacheBust === 'number' ? `?v=${cacheBust}` : '';
+  return `notis-asset://vault/${encodedPath}${suffix}`;
+}
+
 export function getVaultClient(): NotisElectronAPI {
   if (typeof window !== 'undefined' && window.notisAPI) {
     return window.notisAPI;
