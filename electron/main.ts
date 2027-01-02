@@ -54,6 +54,8 @@ const MIME_BY_EXT: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.avif': 'image/avif',
   '.bmp': 'image/bmp',
+  '.jfif': 'image/jpeg',
+  '.ico': 'image/x-icon',
   '.pdf': 'application/pdf',
 };
 
@@ -542,7 +544,7 @@ function setupIpc(): void {
     const options: Electron.OpenDialogOptions = {
       title: 'Nota Eklenecek Görseli Seçin',
       properties: ['openFile'],
-      filters: [{ name: 'Görseller', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'avif'] }],
+      filters: [{ name: 'Görseller', extensions: ['png', 'jpg', 'jpeg', 'jfif', 'webp', 'gif', 'svg', 'avif', 'bmp', 'ico'] }],
     };
     const res = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
     if (res.canceled || !res.filePaths[0]) return null;

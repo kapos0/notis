@@ -26,7 +26,7 @@ import {
   flattenFiles,
   getFileExtension,
   getVaultFileKind,
-  isPlainTextNote,
+  summarizeVaultStats,
 } from '../utils/vaultTree';
 import { NotisLogo } from './NotisLogo';
 
@@ -114,6 +114,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
   }, [contextMenu]);
 
   const allFiles = useMemo(() => flattenFiles(tree), [tree]);
+  const vaultStats = useMemo(() => summarizeVaultStats(tree), [tree]);
   const pinnedFiles = useMemo(() => allFiles.filter((f) => f.pinned), [allFiles]);
   const filteredTree = useMemo(() => filterVaultTree(tree, searchQuery), [tree, searchQuery]);
 
@@ -546,9 +547,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
                       )}
                       <Pin className="h-3 w-3 shrink-0 text-[#1D4ED8] dark:text-[#60A5FA]" />
                       <span className="truncate">{file.title}</span>
-                      {isPlainTextNote(file.name) && (
+                      {(file.fileKind ?? getVaultFileKind(file.name)) !== 'markdown' && (
                         <span className="font-code ml-auto shrink-0 text-[10px] text-[#8A857D] dark:text-[#7D7A73]">
-                          .txt
+                          {getFileExtension(file.name)}
                         </span>
                       )}
                     </button>
@@ -569,7 +570,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
             >
               <span>{dragOverTarget === '' ? 'Kök klasöre taşı' : 'Dosyalar'}</span>
               <div className="flex items-center gap-1.5">
-                <span className="font-code tabular-nums">{allFiles.length} not</span>
+                <span
+                  title={`${vaultStats.markdownCount} md · ${vaultStats.textCount} txt · ${vaultStats.pdfCount} pdf · ${vaultStats.vaultImageCount} resim`}
+                  className="font-code tabular-nums"
+                >
+                  {allFiles.length} dosya
+                </span>
                 <button
                   type="button"
                   onClick={onRefreshVault}
@@ -585,7 +591,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
 
             {filteredTree.length === 0 ? (
               <div className="px-3 py-6 text-center text-xs text-[#8A857D] dark:text-[#7D7A73]">
-                <p>Eşleşen not bulunamadı.</p>
+                <p>Eşleşen dosya bulunamadı.</p>
               </div>
             ) : (
               <div>{filteredTree.map((node) => renderNode(node, 0))}</div>
@@ -698,19 +704,24 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
                 <Pin className="h-3.5 w-3.5 text-[#8A857D]" />
                 <span>{contextMenu.node.pinned ? 'Sabitlemeyi Kaldır' : 'Üste Sabitle'}</span>
               </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  const target = contextMenu.node;
-                  setContextMenu(null);
-                  onRequestDuplicate(target);
-                }}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[#1A1918] hover:bg-[#ECE9E2] dark:text-[#ECEAE4] dark:hover:bg-[#262A36]"
-              >
-                <Copy className="h-3.5 w-3.5 text-[#8A857D]" />
-                <span>Çoğalt</span>
-              </button>
+              {(contextMenu.node.fileKind === 'markdown' ||
+                contextMenu.node.fileKind === 'text' ||
+                getVaultFileKind(contextMenu.node.name) === 'markdown' ||
+                getVaultFileKind(contextMenu.node.name) === 'text') && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    const target = contextMenu.node;
+                    setContextMenu(null);
+                    onRequestDuplicate(target);
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-[#1A1918] hover:bg-[#ECE9E2] dark:text-[#ECEAE4] dark:hover:bg-[#262A36]"
+                >
+                  <Copy className="h-3.5 w-3.5 text-[#8A857D]" />
+                  <span>Çoğalt</span>
+                </button>
+              )}
               <div className="my-1 border-t border-[#E6E3DC] dark:border-[#282C38]" />
             </>
           )}

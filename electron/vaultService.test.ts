@@ -258,6 +258,14 @@ test('LocalVaultService lists, reads, writes, and renames image and PDF files in
     assert.equal(renamedImg.name, 'yeni-ekran.png');
     const renamedPdf = await service.renameEntry('rapor.pdf', 'yeni-rapor');
     assert.equal(renamedPdf.name, 'yeni-rapor.pdf');
+
+    await service.createFolder('', 'Medya');
+    const movedImg = await service.moveEntry('yeni-ekran.png', 'Medya');
+    assert.equal(movedImg.path, 'Medya/yeni-ekran.png');
+    assert.equal(movedImg.title, 'yeni-ekran');
+    const movedPdf = await service.moveEntry('yeni-rapor.pdf', 'Medya');
+    assert.equal(movedPdf.path, 'Medya/yeni-rapor.pdf');
+    assert.equal(movedPdf.title, 'yeni-rapor');
   } finally {
     await fs.rm(tempDir, { recursive: true, force: true });
   }

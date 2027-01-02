@@ -20,11 +20,13 @@ export const SUPPORTED_IMAGE_EXTENSIONS = new Set([
   '.png',
   '.jpg',
   '.jpeg',
+  '.jfif',
   '.webp',
   '.gif',
   '.svg',
   '.avif',
   '.bmp',
+  '.ico',
 ]);
 export const SUPPORTED_PDF_EXTENSIONS = new Set(['.pdf']);
 const ALLOWED_IMAGE_EXTENSIONS = SUPPORTED_IMAGE_EXTENSIONS;
@@ -938,7 +940,7 @@ export class LocalVaultService {
       return {
         path: oldNorm,
         name: entryName,
-        title: isDir ? entryName : stripNoteExtension(entryName),
+        title: isDir ? entryName : stripAnyVaultExtension(entryName),
       };
     }
 
@@ -962,7 +964,7 @@ export class LocalVaultService {
     return {
       path: newRel,
       name: entryName,
-      title: isDir ? entryName : stripNoteExtension(entryName),
+      title: isDir ? entryName : stripAnyVaultExtension(entryName),
     };
   }
 

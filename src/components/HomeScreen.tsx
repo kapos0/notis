@@ -13,12 +13,14 @@ import {
   Zap,
 } from 'lucide-react';
 import type { NoteDocument, VaultAsset, VaultInfo, VaultNode } from '../types/notis';
-import { resolveVaultAssetUrl } from '../services/vaultClient';
+import { resolveVaultAssetUrl, resolveVaultFileUrl } from '../services/vaultClient';
 import {
   flattenFiles,
   formatBytes,
   formatRelativeDateTr,
-  getNoteExtension,
+  getFileExtension,
+  getVaultFileKind,
+  summarizeVaultStats,
   type NoteExtension,
 } from '../utils/vaultTree';
 import { NotisLogo } from './NotisLogo';
@@ -36,16 +38,6 @@ interface HomeScreenProps {
   onRequestDelete: (node: VaultNode) => void;
   onRevealVault: () => void;
   onOpenLightbox: (src: string, alt: string) => void;
-}
-
-function countFolders(nodes: VaultNode[]): number {
-  let count = 0;
-  for (const node of nodes) {
-    if (node.type === 'folder') {
-      count += 1 + countFolders(node.children ?? []);
-    }
-  }
-  return count;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -69,18 +61,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [quickNotice, setQuickNotice] = useState<string | null>(null);
   const [savingQuick, setSavingQuick] = useState(false);
   const [noteFilter, setNoteFilter] = useState('');
+  const [showAllImages, setShowAllImages] = useState(false);
 
   const vaultName = vaultInfo?.vaultName ?? 'Notis Kasa';
   const allFiles = useMemo(() => flattenFiles(tree), [tree]);
-  const folderCount = useMemo(() => countFolders(tree), [tree]);
+  const vaultStats = useMemo(() => summarizeVaultStats(tree, assets), [tree, assets]);
 
   const sortedRecent = useMemo(() => {
     const q = noteFilter.trim().toLocaleLowerCase('tr');
     const list = [...allFiles].sort((a, b) => b.updatedAt - a.updatedAt);
-    if (!q) return list;
+    if (!q) {
+      return list.filter((n) => (n.fileKind ?? getVaultFileKind(n.name)) !== 'image');
+    }
     return list.filter(
       (n) =>
         n.title.toLocaleLowerCase('tr').includes(q) ||
+        n.name.toLocaleLowerCase('tr').includes(q) ||
         (n.excerpt ?? '').toLocaleLowerCase('tr').includes(q),
     );
   }, [allFiles, noteFilter]);
@@ -89,6 +85,37 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     () => allFiles.filter((f) => f.pinned).sort((a, b) => b.updatedAt - a.updatedAt),
     [allFiles],
   );
+
+  const allImages = useMemo(() => {
+    const vaultImgs = allFiles
+      .filter((f) => (f.fileKind ?? getVaultFileKind(f.name)) === 'image')
+      .map((f) => {
+        const folder = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : vaultName;
+        return {
+          key: `vault:${f.path}`,
+          title: f.name,
+          subtitle: folder,
+          size: f.size,
+          updatedAt: f.updatedAt,
+          url: resolveVaultFileUrl(f.path, f.updatedAt),
+          source: 'vault' as const,
+          vaultPath: f.path,
+        };
+      });
+
+    const assetImgs = assets.map((asset) => ({
+      key: `asset:${asset.relativePath}`,
+      title: asset.fileName,
+      subtitle: 'assets/',
+      size: asset.size,
+      updatedAt: asset.updatedAt,
+      url: resolveVaultAssetUrl(asset.relativePath),
+      source: 'asset' as const,
+      vaultPath: null,
+    }));
+
+    return [...vaultImgs, ...assetImgs].sort((a, b) => b.updatedAt - a.updatedAt);
+  }, [allFiles, assets, vaultName]);
 
   const handleQuickSubmit = async (openAfter: boolean) => {
     const titleTrim = quickTitle.trim();
@@ -134,7 +161,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const renderNoteCard = (node: VaultNode) => {
     const folder = node.path.includes('/') ? node.path.slice(0, node.path.lastIndexOf('/')) : vaultName;
-    const ext = getNoteExtension(node.name);
+    const kind = node.fileKind ?? getVaultFileKind(node.name);
+    const ext = getFileExtension(node.name) || '.md';
+    const badgeClass =
+      kind === 'pdf'
+        ? 'bg-rose-500/12 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300'
+        : kind === 'image'
+          ? 'bg-emerald-500/12 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+          : 'bg-[#F3F1EC] dark:bg-[#222630]';
+    const fallbackExcerpt =
+      kind === 'pdf' ? 'PDF Belgesi' : kind === 'image' ? 'Görsel Dosyası' : 'Boş not';
     return (
       <div
         key={node.path}
@@ -150,7 +186,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {node.title}
             </h3>
             <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#5C5852] dark:text-[#A39F96]">
-              {node.excerpt || 'Boş not'}
+              {node.excerpt || fallbackExcerpt}
             </p>
           </button>
 
@@ -171,7 +207,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <button
               type="button"
               onClick={() => onRequestDelete(node)}
-              aria-label={`Notu sil: ${node.title}`}
+              aria-label={`Dosyayı sil: ${node.title}`}
               title="Çöp Kutusuna Taşı"
               className="flex h-7 w-7 items-center justify-center rounded-md text-[#8A857D] opacity-0 transition-colors hover:bg-red-50 hover:text-red-600 group-hover:opacity-100 focus-visible:opacity-100 dark:text-[#7D7A73] dark:hover:bg-red-950/60 dark:hover:text-red-400"
             >
@@ -183,7 +219,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <div className="mt-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-[#F0EDE6] pt-2.5 text-[11px] text-[#8A857D] dark:border-[#22252E] dark:text-[#7D7A73]">
           <span className="truncate font-medium">{folder}</span>
           <span aria-hidden="true">·</span>
-          <span className="font-code rounded bg-[#F3F1EC] px-1.5 py-0.2 text-[10px] dark:bg-[#222630]">
+          <span className={`font-code rounded px-1.5 py-0.2 text-[10px] ${badgeClass}`}>
             {ext}
           </span>
           <span aria-hidden="true">·</span>
@@ -226,11 +262,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   <span>{vaultName}</span>
                 </button>
                 <span aria-hidden="true">·</span>
-                <span className="font-code tabular-nums">{allFiles.length} not</span>
+                <span className="font-code tabular-nums">{vaultStats.markdownCount} md</span>
                 <span aria-hidden="true">·</span>
-                <span className="font-code tabular-nums">{folderCount} klasör</span>
+                <span className="font-code tabular-nums">{vaultStats.textCount} txt</span>
                 <span aria-hidden="true">·</span>
-                <span className="font-code tabular-nums">{assets.length} görsel</span>
+                <span className="font-code tabular-nums">{vaultStats.pdfCount} pdf</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-code tabular-nums">{vaultStats.imageCount} resim</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-code tabular-nums">{vaultStats.folderCount} klasör</span>
               </div>
             </div>
           </div>
@@ -372,11 +412,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </section>
         )}
 
-        {/* Recent / Previous Notes */}
-        <section aria-label="Önceki notlar" className="mt-8">
+        {/* Recent / Previous Notes & Documents */}
+        <section aria-label="Önceki notlar ve belgeler" className="mt-8">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xs font-semibold tracking-wide text-[#5C5852] uppercase dark:text-[#A39F96]">
-              Önceki Notlar ({sortedRecent.length})
+              Notlar ve Belgeler ({sortedRecent.length})
             </h2>
             <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8A857D]" />
@@ -384,8 +424,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 type="search"
                 value={noteFilter}
                 onChange={(e) => setNoteFilter(e.target.value)}
-                placeholder="Önceki notlarda filtrele…"
-                aria-label="Önceki notlarda filtrele"
+                placeholder="Not, PDF veya resim ara…"
+                aria-label="Dosyalarda filtrele"
                 className="h-8 w-full rounded-lg border border-[#E6E3DC] bg-white pr-3 pl-8 text-xs text-[#1A1918] placeholder-[#8A857D] outline-none focus:border-[#1D4ED8] dark:border-[#262932] dark:bg-[#181A1F] dark:text-[#ECEAE4] dark:placeholder-[#6E6B64] dark:focus:border-[#60A5FA]"
               />
             </div>
@@ -394,7 +434,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           {sortedRecent.length === 0 ? (
             <div className="rounded-xl border border-[#E6E3DC] bg-white px-6 py-10 text-center text-xs text-[#8A857D] dark:border-[#262932] dark:bg-[#181A1F] dark:text-[#7D7A73]">
               <FileText className="mx-auto mb-2 h-6 w-6 opacity-60" />
-              <p>Görüntülenecek not bulunamadı.</p>
+              <p>Görüntülenecek not veya belge bulunamadı.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -403,48 +443,60 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           )}
         </section>
 
-        {/* Centralized Image Assets Overview */}
-        {assets.length > 0 && (
+        {/* Vault & Assets Images Overview */}
+        {allImages.length > 0 && (
           <section aria-label="Görsel klasörü" className="mt-9 border-t border-[#E6E3DC] pt-6 dark:border-[#262932]">
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#5C5852] uppercase dark:text-[#A39F96]">
                 <ImageIcon className="h-3.5 w-3.5 text-[#8A857D]" />
-                <span>Görsel Arşivi</span>
+                <span>Resimler ({allImages.length})</span>
               </div>
-              <span className="font-code text-[11px] tabular-nums text-[#8A857D] dark:text-[#7D7A73]">
-                assets/ · {assets.length} dosya
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="font-code text-[11px] tabular-nums text-[#8A857D] dark:text-[#7D7A73]">
+                  {vaultStats.vaultImageCount} klasörde · {vaultStats.assetImageCount} assets/
+                </span>
+                {allImages.length > 8 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllImages((v) => !v)}
+                    className="text-xs font-medium text-[#1D4ED8] hover:underline dark:text-[#60A5FA]"
+                  >
+                    {showAllImages ? 'Daha Az Göster' : `Tümünü Göster (${allImages.length})`}
+                  </button>
+                )}
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {assets.slice(0, 8).map((asset) => {
-                const url = resolveVaultAssetUrl(asset.relativePath);
-                return (
-                  <button
-                    key={asset.relativePath}
-                    type="button"
-                    onClick={() => onOpenLightbox(url, asset.fileName)}
-                    className="group overflow-hidden rounded-xl border border-[#E6E3DC] bg-white text-left transition-all hover:-translate-y-0.5 hover:border-[#CFCAC0] hover:shadow-md dark:border-[#262932] dark:bg-[#181A1F] dark:hover:border-[#3A4050]"
-                  >
-                    <div className="aspect-[4/3] w-full overflow-hidden bg-[#F3F1EC] dark:bg-[#121316]">
-                      <img
-                        src={url}
-                        alt={asset.fileName}
-                        referrerPolicy="no-referrer"
-                        loading="lazy"
-                        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-                      />
-                    </div>
-                    <div className="px-2.5 py-1.5">
-                      <p className="font-code truncate text-[11px] text-[#1A1918] dark:text-[#ECEAE4]">
-                        {asset.fileName}
-                      </p>
-                      <p className="font-code text-[10px] tabular-nums text-[#8A857D] dark:text-[#7D7A73]">
-                        {formatBytes(asset.size)}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
+              {(showAllImages ? allImages : allImages.slice(0, 8)).map((img) => (
+                <button
+                  key={img.key}
+                  type="button"
+                  onClick={() =>
+                    img.source === 'vault' && img.vaultPath
+                      ? onOpenNote(img.vaultPath)
+                      : onOpenLightbox(img.url, img.title)
+                  }
+                  className="group overflow-hidden rounded-xl border border-[#E6E3DC] bg-white text-left transition-all hover:-translate-y-0.5 hover:border-[#CFCAC0] hover:shadow-md dark:border-[#262932] dark:bg-[#181A1F] dark:hover:border-[#3A4050]"
+                >
+                  <div className="aspect-[4/3] w-full overflow-hidden bg-[#F3F1EC] dark:bg-[#121316]">
+                    <img
+                      src={img.url}
+                      alt={img.title}
+                      referrerPolicy="no-referrer"
+                      loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                    />
+                  </div>
+                  <div className="px-2.5 py-1.5">
+                    <p className="font-code truncate text-[11px] text-[#1A1918] dark:text-[#ECEAE4]">
+                      {img.title}
+                    </p>
+                    <p className="font-code truncate text-[10px] tabular-nums text-[#8A857D] dark:text-[#7D7A73]">
+                      {img.subtitle} · {formatBytes(img.size)}
+                    </p>
+                  </div>
+                </button>
+              ))}
             </div>
           </section>
         )}

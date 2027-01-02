@@ -11,6 +11,7 @@ import {
   FolderPlus,
   HardDrive,
   Home,
+  Image as ImageIcon,
   Keyboard,
   Maximize2,
   Moon,
@@ -22,7 +23,7 @@ import {
   Sun,
 } from 'lucide-react';
 import type { ThemeMode, VaultNode, ViewMode } from '../types/notis';
-import { flattenFiles } from '../utils/vaultTree';
+import { flattenFiles, getVaultFileKind } from '../utils/vaultTree';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -93,17 +94,20 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   }, [open]);
 
   const items = useMemo<PaletteItem[]>(() => {
-    const files = flattenFiles(tree).map<PaletteItem>((file) => ({
-      id: `note:${file.path}`,
-      group: 'Notlar',
-      label: file.title,
-      hint: file.path,
-      icon: FileText,
-      run: () => {
-        onSelectNote(file.path);
-        onClose();
-      },
-    }));
+    const files = flattenFiles(tree).map<PaletteItem>((file) => {
+      const kind = file.fileKind ?? getVaultFileKind(file.name);
+      return {
+        id: `note:${file.path}`,
+        group: 'Notlar',
+        label: file.title,
+        hint: file.path,
+        icon: kind === 'image' ? ImageIcon : FileText,
+        run: () => {
+          onSelectNote(file.path);
+          onClose();
+        },
+      };
+    });
 
     const commands: PaletteItem[] = [
       {

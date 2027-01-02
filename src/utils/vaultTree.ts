@@ -1,4 +1,4 @@
-import type { VaultFileKind, VaultNode } from '../types/notis';
+import type { VaultAsset, VaultFileKind, VaultNode } from '../types/notis';
 
 export function flattenFiles(nodes: VaultNode[]): VaultNode[] {
   const out: VaultNode[] = [];
@@ -39,7 +39,18 @@ export function filterVaultTree(nodes: VaultNode[], query: string): VaultNode[] 
 
 export type NoteExtension = '.md' | '.txt';
 
-const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.avif', '.bmp']);
+const IMAGE_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.jfif',
+  '.webp',
+  '.gif',
+  '.svg',
+  '.avif',
+  '.bmp',
+  '.ico',
+]);
 
 export function getFileExtension(fileNameOrPath: string): string {
   const base = fileNameOrPath.split('/').pop() ?? fileNameOrPath;
@@ -69,6 +80,60 @@ export function getNoteExtension(fileNameOrPath: string): NoteExtension {
 
 export function isPlainTextNote(fileNameOrPath: string): boolean {
   return fileNameOrPath.toLowerCase().endsWith('.txt');
+}
+
+export interface VaultStats {
+  markdownCount: number;
+  textCount: number;
+  pdfCount: number;
+  vaultImageCount: number;
+  assetImageCount: number;
+  imageCount: number;
+  noteCount: number;
+  folderCount: number;
+  totalFiles: number;
+}
+
+export function summarizeVaultStats(nodes: VaultNode[], assets: VaultAsset[] = []): VaultStats {
+  let markdownCount = 0;
+  let textCount = 0;
+  let pdfCount = 0;
+  let vaultImageCount = 0;
+  let folderCount = 0;
+
+  const walk = (items: VaultNode[]) => {
+    for (const node of items) {
+      if (node.type === 'folder') {
+        folderCount += 1;
+        if (node.children) walk(node.children);
+        continue;
+      }
+      const kind = node.fileKind ?? getVaultFileKind(node.name);
+      if (kind === 'markdown') markdownCount += 1;
+      else if (kind === 'text') textCount += 1;
+      else if (kind === 'pdf') pdfCount += 1;
+      else if (kind === 'image') vaultImageCount += 1;
+    }
+  };
+
+  walk(nodes);
+
+  const assetImageCount = assets.length;
+  const imageCount = vaultImageCount + assetImageCount;
+  const noteCount = markdownCount + textCount;
+  const totalFiles = noteCount + pdfCount + imageCount;
+
+  return {
+    markdownCount,
+    textCount,
+    pdfCount,
+    vaultImageCount,
+    assetImageCount,
+    imageCount,
+    noteCount,
+    folderCount,
+    totalFiles,
+  };
 }
 
 export function findNoteByWikiTarget(nodes: VaultNode[], target: string): VaultNode | null {

@@ -515,8 +515,10 @@ export default function App() {
       setAssets(loadedAssets);
 
       const current = activeNoteRef.current;
+      const currentMedia = activeMediaRef.current;
+      const files = flattenFiles(loadedTree);
+
       if (current) {
-        const files = flattenFiles(loadedTree);
         const stillExists = files.some((f) => f.path === current.path);
         if (stillExists) {
           const reloadedDoc = await client.readNote(current.path);
@@ -528,6 +530,20 @@ export default function App() {
           setContent('');
           setWorkspaceView('home');
           updateLayout({ activeNotePath: null });
+        }
+      } else if (currentMedia) {
+        const matchedNode = files.find((f) => f.path === currentMedia.path);
+        if (!matchedNode) {
+          setActiveImage(null);
+          setActivePdf(null);
+          setWorkspaceView('home');
+          updateLayout({ activeNotePath: null });
+        } else if (isImageFile(matchedNode.path)) {
+          const reloadedInfo = await client.readFileInfo(matchedNode.path);
+          setActiveImage(reloadedInfo);
+        } else if (isPdfFile(matchedNode.path) && matchedNode.updatedAt !== currentMedia.updatedAt) {
+          const reloadedPdf = await client.readBinaryFile(matchedNode.path);
+          setActivePdf(reloadedPdf);
         }
       }
     } catch (err) {
@@ -647,6 +663,8 @@ export default function App() {
       setTree(refreshedTree);
       setVaultVersion((v) => v + 1);
       if (openAfter) {
+        setActiveImage(null);
+        setActivePdf(null);
         setActiveNote(created);
         setContent(created.content);
         setWorkspaceView('editor');
@@ -707,6 +725,41 @@ export default function App() {
     };
   }, [client, showToast]);
 
+  const syncActiveEntryPath = useCallback(
+    (
+      oldPath: string,
+      updated: { path: string; name: string; title: string },
+      allowFolderPrefix: boolean,
+    ) => {
+      const remap = <T extends { path: string; name: string; title: string }>(prev: T | null): T | null => {
+        if (!prev) return prev;
+        if (prev.path === oldPath) {
+          return { ...prev, path: updated.path, name: updated.name, title: updated.title };
+        }
+        if (allowFolderPrefix && prev.path.startsWith(`${oldPath}/`)) {
+          return { ...prev, path: `${updated.path}${prev.path.slice(oldPath.length)}` };
+        }
+        return prev;
+      };
+
+      const currentActivePath = activeNoteRef.current?.path ?? activeMediaRef.current?.path;
+      if (currentActivePath === oldPath) {
+        updateLayout({ activeNotePath: updated.path });
+      } else if (
+        allowFolderPrefix &&
+        currentActivePath &&
+        currentActivePath.startsWith(`${oldPath}/`)
+      ) {
+        updateLayout({ activeNotePath: `${updated.path}${currentActivePath.slice(oldPath.length)}` });
+      }
+
+      setActiveNote((prev) => remap(prev));
+      setActiveImage((prev) => remap(prev));
+      setActivePdf((prev) => remap(prev));
+    },
+    [updateLayout],
+  );
+
   const handleNameDialogSubmit = useCallback(
     async (name: string) => {
       if (!client) return;
@@ -716,6 +769,8 @@ export default function App() {
         const { tree: refreshedTree } = await client.listTree();
         setTree(refreshedTree);
         setVaultVersion((v) => v + 1);
+        setActiveImage(null);
+        setActivePdf(null);
         setActiveNote(created);
         setContent(created.content);
         setWorkspaceView('editor');
@@ -742,25 +797,13 @@ export default function App() {
         setTree(refreshedTree);
         setVaultVersion((v) => v + 1);
 
-        setActiveNote((prev) => {
-          if (!prev) return prev;
-          if (prev.path === target.path) {
-            updateLayout({ activeNotePath: renamed.path });
-            return { ...prev, path: renamed.path, name: renamed.name, title: renamed.title };
-          }
-          if (target.type === 'folder' && prev.path.startsWith(`${target.path}/`)) {
-            const nextPath = `${renamed.path}${prev.path.slice(target.path.length)}`;
-            updateLayout({ activeNotePath: nextPath });
-            return { ...prev, path: nextPath };
-          }
-          return prev;
-        });
+        syncActiveEntryPath(target.path, renamed, target.type === 'folder');
 
         setNameDialog({ open: false, mode: 'note', targetFolder: '' });
         showToast('success', `"${renamed.name}" olarak yeniden adlandırıldı.`);
       }
     },
-    [client, flushPendingWrite, nameDialog, showToast, updateLayout],
+    [client, flushPendingWrite, nameDialog, showToast, syncActiveEntryPath, updateLayout],
   );
 
   const handleMoveEntry = useCallback(
@@ -774,19 +817,7 @@ export default function App() {
         setTree(refreshedTree);
         setVaultVersion((v) => v + 1);
 
-        setActiveNote((prev) => {
-          if (!prev) return prev;
-          if (prev.path === sourcePath) {
-            updateLayout({ activeNotePath: moved.path });
-            return { ...prev, path: moved.path, name: moved.name, title: moved.title };
-          }
-          if (prev.path.startsWith(`${sourcePath}/`)) {
-            const nextPath = `${moved.path}${prev.path.slice(sourcePath.length)}`;
-            updateLayout({ activeNotePath: nextPath });
-            return { ...prev, path: nextPath };
-          }
-          return prev;
-        });
+        syncActiveEntryPath(sourcePath, moved, true);
 
         showToast(
           'success',
@@ -798,7 +829,7 @@ export default function App() {
         showToast('error', err instanceof Error ? err.message : 'Öğe taşınamadı.');
       }
     },
-    [client, flushPendingWrite, showToast, updateLayout],
+    [client, flushPendingWrite, showToast, syncActiveEntryPath],
   );
 
   const handleDuplicateNote = useCallback(
@@ -810,6 +841,8 @@ export default function App() {
         const { tree: refreshedTree } = await client.listTree();
         setTree(refreshedTree);
         setVaultVersion((v) => v + 1);
+        setActiveImage(null);
+        setActivePdf(null);
         setActiveNote(dup);
         setContent(dup.content);
         setWorkspaceView('editor');
@@ -1003,7 +1036,9 @@ export default function App() {
   const handleRevealEntry = useCallback(
     (relativePath?: string) => {
       if (!client) return;
-      void client.revealInFolder(relativePath ?? activeNoteRef.current?.path);
+      void client.revealInFolder(
+        relativePath ?? activeNoteRef.current?.path ?? activeMediaRef.current?.path,
+      );
     },
     [client],
   );
@@ -1127,6 +1162,8 @@ export default function App() {
         const { tree: refreshedTree } = await client.listTree();
         setTree(refreshedTree);
         setVaultVersion((v) => v + 1);
+        setActiveImage(null);
+        setActivePdf(null);
         setActiveNote(created);
         setContent(created.content);
         setWorkspaceView('editor');
